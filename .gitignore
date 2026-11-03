@@ -82,3 +82,7 @@ release/
 *.mep
 
 
+
+# Distribution output folders & local build configs
+dist/
+build-config.json

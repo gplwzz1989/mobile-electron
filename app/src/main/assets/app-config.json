@@ -1,11 +1,11 @@
 {
   "app": {
-    "name": "Mobile Electron App",
+    "name": "移动浏览器基座",
     "appId": "com.example.cookiebrowser",
     "version": "2.0.0"
   },
   "window": {
-    "defaultUrl": "https://appassets.androidplatform.net/dist/index.html",
+    "defaultUrl": "https://qijie.xinmeitool.com",
     "title": "Mobile Electron Application",
     "fullscreen": false,
     "immersiveStatusBar": true,
@@ -21,13 +21,16 @@
       "http://localhost:*",
       "http://127.0.0.1:*",
       "http://10.0.2.2:*",
-      "http://192.168.*"
+      "http://192.168.*",
+      "10.0.2.2",
+      "qijie.xinmeitool.com"
     ],
     "saasDomains": [
       "appassets.androidplatform.net",
       "localhost",
       "127.0.0.1",
-      "10.0.2.2"
+      "10.0.2.2",
+      "qijie.xinmeitool.com"
     ],
     "allowInsecureContent": true
   },

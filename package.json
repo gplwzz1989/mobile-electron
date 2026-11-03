@@ -4,6 +4,10 @@
   "private": true,
   "description": "Mobile browser base and container runtime for Android & iOS, complementary to electron.fingerprint",
   "scripts": {
+    "package": "node scripts/package-mobile.js --env prod",
+    "package:dev": "node scripts/package-mobile.js --env dev",
+    "package:test": "node scripts/package-mobile.js --env test",
+    "package:prod": "node scripts/package-mobile.js --env prod",
     "build:sdk": "npm --prefix sdk run build",
     "build:web": "npm --prefix web run build",
     "mode:local": "node scripts/prepare-build.js --mode local",

@@ -1,0 +1,23 @@
+{
+  "dev": {
+    "appName": "移动浏览器基座 (开发版)",
+    "applicationId": "com.example.cookiebrowser.dev",
+    "appUrl": "http://10.0.2.2:8000/mobile",
+    "buildType": "debug",
+    "outputDir": "dist/dev"
+  },
+  "test": {
+    "appName": "移动浏览器基座 (测试版)",
+    "applicationId": "com.example.cookiebrowser.test",
+    "appUrl": "https://test.example.com",
+    "buildType": "release",
+    "outputDir": "dist/test"
+  },
+  "prod": {
+    "appName": "移动浏览器基座",
+    "applicationId": "com.example.cookiebrowser",
+    "appUrl": "https://qijie.xinmeitool.com",
+    "buildType": "release",
+    "outputDir": "dist/prod"
+  }
+}
