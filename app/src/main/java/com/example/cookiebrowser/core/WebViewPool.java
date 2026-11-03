@@ -12,6 +12,8 @@ import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.net.Uri;
+import android.net.http.SslError;
+import android.webkit.SslErrorHandler;
 import android.webkit.CookieManager;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
@@ -42,6 +44,16 @@ public class WebViewPool {
 
     private static final String TAG = "WebViewPool";
     private static final int MAX_HEADLESS_INSTANCES = 8;
+
+    public interface OnPagesListChangedListener {
+        void onPagesListChanged();
+    }
+
+    private OnPagesListChangedListener pagesListChangedListener;
+
+    public void setOnPagesListChangedListener(OnPagesListChangedListener listener) {
+        this.pagesListChangedListener = listener;
+    }
 
     public interface OnActivePageChangedListener {
         void onPageChanged(ManagedPage newActivePage);
@@ -326,11 +338,20 @@ public class WebViewPool {
             }
 
             @Override
+            public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+                Log.w(TAG, "Sub-page onReceivedSslError: " + (error != null ? error.toString() : "unknown"));
+                handler.proceed();
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 ManagedPage p = pages.get(pageId);
                 if (p != null) {
                     p.url = url;
+                }
+                if (pagesListChangedListener != null) {
+                    pagesListChangedListener.onPagesListChanged();
                 }
             }
         });
@@ -342,6 +363,9 @@ public class WebViewPool {
                 ManagedPage page = pages.get(pageId);
                 if (page != null && title != null && !title.isEmpty()) {
                     page.title = title;
+                }
+                if (pagesListChangedListener != null) {
+                    pagesListChangedListener.onPagesListChanged();
                 }
             }
 
@@ -379,6 +403,9 @@ public class WebViewPool {
 
         ManagedPage managedPage = new ManagedPage(pageId, webView, true, false, targetProfile, hwConfig);
         pages.put(pageId, managedPage);
+        if (pagesListChangedListener != null) {
+            pagesListChangedListener.onPagesListChanged();
+        }
 
         // 如果指定了自定义初始地址，立即在后台启动加载
         if (initialUrl != null && !initialUrl.trim().isEmpty()) {

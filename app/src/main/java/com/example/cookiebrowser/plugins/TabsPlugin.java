@@ -93,7 +93,12 @@ public class TabsPlugin implements IBridgePlugin {
                         }
 
                         // 2. 检查普通多页面池
-                        boolean switched = webViewPool.switchToForeground(id);
+                        if (mainActivity != null) {
+                            mainActivity.openSubTab(id);
+                        } else {
+                            webViewPool.switchToForeground(id);
+                        }
+                        boolean switched = true;
                         if (switched) {
                             broadcastTabsChanged();
                             JSONObject res = new JSONObject();
@@ -142,6 +147,9 @@ public class TabsPlugin implements IBridgePlugin {
                         WebViewPool.ManagedPage page = webViewPool.getPage(id);
                         if (page != null) {
                             webViewPool.destroyPage(id);
+                            if (mainActivity != null) {
+                                mainActivity.notifyTabsChanged();
+                            }
                             broadcastTabsChanged();
                             JSONObject res = new JSONObject();
                             res.put("ok", true);
@@ -196,7 +204,15 @@ public class TabsPlugin implements IBridgePlugin {
                         // 普通标签创建
                         WebViewPool.ManagedPage newPage = webViewPool.createHeadlessPage("", profile, hwConfig, url);
                         if (!isHeadless) {
-                            webViewPool.switchToForeground(newPage.pageId);
+                            if (mainActivity != null) {
+                                mainActivity.openSubTab(newPage.pageId);
+                            } else {
+                                webViewPool.switchToForeground(newPage.pageId);
+                            }
+                        } else {
+                            if (mainActivity != null) {
+                                mainActivity.notifyTabsChanged();
+                            }
                         }
                         broadcastTabsChanged();
 
@@ -258,7 +274,12 @@ public class TabsPlugin implements IBridgePlugin {
             case "dashboard": {
                 mainHandler.post(() -> {
                     try {
-                        boolean ok = webViewPool.switchToForeground("main");
+                        if (mainActivity != null) {
+                            mainActivity.switchBottomTab(0);
+                        } else {
+                            webViewPool.switchToForeground("main");
+                        }
+                        boolean ok = true;
                         broadcastTabsChanged();
                         JSONObject res = new JSONObject();
                         res.put("ok", true);
