@@ -148,6 +148,7 @@ npm run pack:all
 
 ## 📖 核心文档索引
 
+* [SaaS 移动端基座与双端 JSAPI 对齐实施计划 (核心必读)](docs/SAAS_MOBILE_BASE_AND_JSAPI_ALIGNMENT_PLAN.md)
 * [在线/本地双模打包使用指南](docs/DUAL_MODE_PACKAGING_GUIDE.md)
 * [商业化正式发布与数字签名配置指南 (必读)](docs/SIGNING_AND_RELEASE_GUIDE.md)
 * [框架整体架构设计与产品规范](docs/MOBILE_ELECTRON_FRAMEWORK_ARCHITECTURE.md)
