@@ -1,14 +1,15 @@
-# Mobile Electron 移动端跨端开发框架底座
+# electron.mobile - 移动版浏览器基座
 
 > **版本**：v2.0.0 Enterprise  
-> **核心定位**：专为移动端打造的微内核跨端应用容器底座（"Mobile Electron / Puppeteer for Native"）  
+> **核心定位**：专为移动端打造的微内核跨端浏览器容器与指纹底座（"Mobile Electron / Puppeteer for Native"）  
+> **双端矩阵协同**：本项目作为 **移动版浏览器基座**，与桌面端指纹浏览器项目 **`electron.fingerprint`** 深度互补，共同构成“桌面端 + 移动端”全场景浏览器底座矩阵。  
 > **产品哲学**：**Shell is Engine, UI is Web（原生即引擎，界面皆网页）**
 
 ---
 
 ## 🚀 项目概述
 
-Mobile Electron 是一款面向企业级移动端混合应用（Android / iOS）的微内核跨端应用底座。前端开发者可使用任意主流 Web 框架（Vue 3 / React / Vite / 静态 H5），通过配套的 `@mobile-electron/core` SDK，像在桌面端开发 Electron 应用一样，随心所欲调用移动端底层系统特权能力。
+Mobile Electron (`electron.mobile`) 是一款面向企业级移动端混合应用（Android / iOS）的微内核跨端应用底座。前端开发者可使用任意主流 Web 框架（Vue 3 / React / Vite / 静态 H5），通过配套的 `@mobile-electron/core` SDK，像在桌面端开发 Electron 应用一样，随心所欲调用移动端底层系统特权能力与浏览器沙箱能力。
 
 ### 🌟 核心特性
 
@@ -60,6 +61,7 @@ Mobile Electron 是一款面向企业级移动端混合应用（Android / iOS）
 │   ├── MOBILE_ELECTRON_FRAMEWORK_ARCHITECTURE.md # 📖 容器框架架构设计规范
 │   ├── IOS_IMPLEMENTATION_BLUEPRINT.md       # 📖 iOS 端底座实现蓝图
 │   ├── SDK_API_REFERENCE.md                  # 📖 前端 SDK 接口参考手册
+│   ├── NODEJS_INTEGRATION_PLAN.md            # 📖 Node.js 双端集成实施计划
 │   └── NEXT_PHASE_ROADMAP.md                 # 📖 下一阶段产品演进路线图
 └── .github/workflows/ci.yml    # GitHub Actions 自动化构建工作流
 ```
@@ -151,6 +153,7 @@ npm run pack:all
 * [框架整体架构设计与产品规范](docs/MOBILE_ELECTRON_FRAMEWORK_ARCHITECTURE.md)
 * [前端 SDK 接口使用规范手册](docs/SDK_API_REFERENCE.md)
 * [iOS 原生容器实现蓝图](docs/IOS_IMPLEMENTATION_BLUEPRINT.md)
+* [Node.js 双端集成实施计划](docs/NODEJS_INTEGRATION_PLAN.md)
 * [下一阶段演进路线图 (Roadmap)](docs/NEXT_PHASE_ROADMAP.md)
 
 ---

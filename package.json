@@ -1,8 +1,8 @@
 {
-  "name": "mobile-electron-project",
+  "name": "electron.mobile",
   "version": "2.0.0",
   "private": true,
-  "description": "Mobile Electron hybrid application container for Android & iOS",
+  "description": "Mobile browser base and container runtime for Android & iOS, complementary to electron.fingerprint",
   "scripts": {
     "build:sdk": "npm --prefix sdk run build",
     "build:web": "npm --prefix web run build",

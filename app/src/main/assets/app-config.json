@@ -5,7 +5,7 @@
     "version": "2.0.0"
   },
   "window": {
-    "defaultUrl": "file:///dist/index.html",
+    "defaultUrl": "http://127.0.0.1:8000/mobile",
     "title": "Mobile Electron Application",
     "fullscreen": false,
     "immersiveStatusBar": true,
