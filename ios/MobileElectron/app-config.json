@@ -5,7 +5,7 @@
     "version": "2.0.0"
   },
   "window": {
-    "defaultUrl": "http://127.0.0.1:8000/mobile",
+    "defaultUrl": "dist/index.html",
     "title": "Mobile Electron Application",
     "fullscreen": false,
     "immersiveStatusBar": true,
@@ -16,12 +16,16 @@
   "security": {
     "whitelist": [
       "file://*",
-      "https://*.baidu.com",
-      "https://*.douyin.com",
-      "https://*.amemv.com",
-      "http://localhost",
-      "m.baidu.com",
-      "127.0.0.1"
+      "https://localhost",
+      "http://localhost:*",
+      "http://127.0.0.1:*",
+      "http://10.0.2.2:*",
+      "http://192.168.*"
+    ],
+    "saasDomains": [
+      "localhost",
+      "127.0.0.1",
+      "10.0.2.2"
     ],
     "allowInsecureContent": true
   },
