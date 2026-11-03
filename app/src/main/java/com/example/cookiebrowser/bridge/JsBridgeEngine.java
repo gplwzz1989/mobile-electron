@@ -217,6 +217,11 @@ public class JsBridgeEngine {
         return "(function(window) {\n" +
                 "    'use strict';\n" +
                 "    if (!window || (window.desktopBridge && window.desktopBridge.__initialized)) return;\n" +
+                "    var loc = window.location;\n" +
+                "    if (loc && loc.hostname) {\n" +
+                "        var h = loc.hostname.toLowerCase();\n" +
+                "        if (/douyin\\.com|amemv\\.com|tiktok\\.com|weibo\\.com|bilibili\\.com|xiaohongshu\\.com|kuaishou\\.com/.test(h)) return;\n" +
+                "    }\n" +
                 "\n" +
                 "    var pendingRequests = Object.create(null);\n" +
                 "    var eventListeners = Object.create(null);\n" +

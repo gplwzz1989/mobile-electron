@@ -86,9 +86,18 @@ function updateConfigFile(filePath, defaultUrl, extraWhitelistHost) {
     if (!config.window) config.window = {};
     config.window.defaultUrl = defaultUrl;
 
-    if (extraWhitelistHost && config.security && Array.isArray(config.security.whitelist)) {
-      if (!config.security.whitelist.includes(extraWhitelistHost) && !config.security.whitelist.includes('*')) {
-        config.security.whitelist.push(extraWhitelistHost);
+        if (extraWhitelistHost && config.security) {
+      if (Array.isArray(config.security.whitelist)) {
+        if (!config.security.whitelist.includes(extraWhitelistHost) && !config.security.whitelist.includes('*')) {
+          config.security.whitelist.push(extraWhitelistHost);
+        }
+      }
+      if (Array.isArray(config.security.saasDomains)) {
+        if (!config.security.saasDomains.includes(extraWhitelistHost)) {
+          config.security.saasDomains.push(extraWhitelistHost);
+        }
+      } else {
+        config.security.saasDomains = [extraWhitelistHost];
       }
     }
 

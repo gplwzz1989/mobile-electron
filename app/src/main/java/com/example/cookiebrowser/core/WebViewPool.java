@@ -222,7 +222,8 @@ public class WebViewPool {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             try {
                 WebViewCompat.addDocumentStartJavaScript(webView, stealthScript, Collections.singleton("*"));
-                WebViewCompat.addDocumentStartJavaScript(webView, bridgeScript, Collections.singleton("*"));
+                java.util.Set<String> allowedOrigins = com.example.cookiebrowser.security.DomainWhitelistManager.getInstance().getDesktopBridgeAllowedOriginRules();
+                WebViewCompat.addDocumentStartJavaScript(webView, bridgeScript, allowedOrigins);
                 Log.i(TAG, "Document-start hardware script registered for [" + pageId + "] (CPU: "
                         + hwConfig.cpuCores + " cores, RAM: " + hwConfig.deviceMemory + "GB, GPU: " + hwConfig.glRenderer + ")");
             } catch (Exception e) {
@@ -265,7 +266,9 @@ public class WebViewPool {
                 super.onPageStarted(view, url, favicon);
                 // 二级兜底注入，确保在任何老旧系统 WebView 上亦能绝对执行
                 view.evaluateJavascript(stealthScript, null);
-                view.evaluateJavascript(bridgeScript, null);
+                if (com.example.cookiebrowser.security.DomainWhitelistManager.getInstance().isDesktopBridgeAllowed(url)) {
+                    view.evaluateJavascript(bridgeScript, null);
+                }
             }
 
             @Override

@@ -109,6 +109,11 @@ public class JsBridgeEngine: NSObject, WKScriptMessageHandler {
         (function(window) {
             'use strict';
             if (!window || (window.desktopBridge && window.desktopBridge.__initialized)) return;
+            var loc = window.location;
+            if (loc && loc.hostname) {
+                var h = loc.hostname.toLowerCase();
+                if (/douyin\.com|amemv\.com|tiktok\.com|weibo\.com|bilibili\.com|xiaohongshu\.com|kuaishou\.com/.test(h)) return;
+            }
 
             var pendingRequests = Object.create(null);
             var eventListeners = Object.create(null);

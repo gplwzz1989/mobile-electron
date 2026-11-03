@@ -189,7 +189,21 @@ export class MockEngine {
 
             case 'tabs.close':
             case 'tab.close': {
-                const targetId = params?.id || params?.tabId || 'tab_sub_1';
+                const targetId = params?.id || params?.tabId;
+                if (!targetId) {
+                    return Promise.resolve({
+                        ok: false,
+                        code: 'PARAM_INVALID',
+                        error: '参数缺少待关闭的页面或标签 ID'
+                    } as unknown as T);
+                }
+                if (String(targetId).toLowerCase() === 'main') {
+                    return Promise.resolve({
+                        ok: false,
+                        code: 'FORBIDDEN',
+                        error: '禁止关闭移动端主容器页面'
+                    } as unknown as T);
+                }
                 MockEngine.emitMockEvent('tabs:changed', {
                     tabs: [{ id: 'main', tabId: 'main', active: true }],
                     activeId: 'main',

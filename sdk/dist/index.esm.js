@@ -163,7 +163,21 @@ var _MockEngine = class _MockEngine {
       }
       case "tabs.close":
       case "tab.close": {
-        const targetId = params?.id || params?.tabId || "tab_sub_1";
+        const targetId = params?.id || params?.tabId;
+        if (!targetId) {
+          return Promise.resolve({
+            ok: false,
+            code: "PARAM_INVALID",
+            error: "\u53C2\u6570\u7F3A\u5C11\u5F85\u5173\u95ED\u7684\u9875\u9762\u6216\u6807\u7B7E ID"
+          });
+        }
+        if (String(targetId).toLowerCase() === "main") {
+          return Promise.resolve({
+            ok: false,
+            code: "FORBIDDEN",
+            error: "\u7981\u6B62\u5173\u95ED\u79FB\u52A8\u7AEF\u4E3B\u5BB9\u5668\u9875\u9762"
+          });
+        }
         _MockEngine.emitMockEvent("tabs:changed", {
           tabs: [{ id: "main", tabId: "main", active: true }],
           activeId: "main",

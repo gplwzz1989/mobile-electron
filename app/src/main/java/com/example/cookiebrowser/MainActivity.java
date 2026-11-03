@@ -417,7 +417,9 @@ public class MainActivity extends AppCompatActivity {
                     etUrl.setText(url);
                 }
                 updateNavState();
-                view.evaluateJavascript(JsBridgeEngine.generateDesktopBridgeScript(), null);
+                if (com.example.cookiebrowser.security.DomainWhitelistManager.getInstance().isDesktopBridgeAllowed(url)) {
+                    view.evaluateJavascript(JsBridgeEngine.generateDesktopBridgeScript(), null);
+                }
             }
 
             @Override

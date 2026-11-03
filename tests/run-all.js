@@ -7,6 +7,7 @@ const testDomainWhitelist = require('./domain-whitelist.test');
 const testDesktopBridge = require('./desktop-bridge.test');
 const testEncryptedLaunch = require('./encrypted-launch.test');
 const testTabsAndPlatform = require('./tabs-and-platform.test');
+const testE2ESaasFlow = require('./e2e-saas-flow.test');
 
 async function runAllTests() {
   console.log('\n======================================================');
@@ -15,7 +16,7 @@ async function runAllTests() {
 
   const startTime = Date.now();
   let passCount = 0;
-  let totalCount = 7;
+  let totalCount = 8;
 
   try {
     // 1. JSON-RPC 协议测试
@@ -32,6 +33,10 @@ async function runAllTests() {
 
     // 4. 多标签/页面池管理与 platform-runtime-v3 任务调度契约测试
     await testTabsAndPlatform();
+    passCount++;
+
+    // 5. SaaS 移动端容器全链路端到端闭环验收测试
+    await testE2ESaasFlow();
     passCount++;
 
     // 3. SDK 模块与 Mock 仿真测试
