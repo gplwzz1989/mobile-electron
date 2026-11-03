@@ -12,8 +12,8 @@ public class HardwareConfig {
     public int deviceMemory = 8;                     // navigator.deviceMemory (GB: 4, 8, 12, 16, 32)
 
     // 2. 触控与系统平台
-    public int maxTouchPoints = 5;                   // navigator.maxTouchPoints (移动端 5 或 10, 桌面 0)
-    public String platform = "Linux aarch64";        // navigator.platform
+    public int maxTouchPoints = 0;                   // PC 桌面端无触控点                   // navigator.maxTouchPoints (移动端 5 或 10, 桌面 0)
+    public String platform = "Win32";                 // Windows PC 桌面端标准平台        // navigator.platform
     public String model = "SM-S9280";                // 真实设备型号 (如 Galaxy S24 Ultra / Xiaomi 14)
     public String architecture = "arm64";            // CPU 架构
     public int bitness = 64;                         // 系统位数
@@ -274,6 +274,8 @@ public class HardwareConfig {
 
         // 2. Client Hints 高阶硬件信息 (navigator.userAgentData)
         sb.append("  if (navigator.userAgentData) {\n");
+        sb.append("    defineGetter(navigator.userAgentData, 'mobile', false);\n");
+        sb.append("    defineGetter(navigator.userAgentData, 'platform', 'Windows');\n");
         sb.append("    try {\n");
         sb.append("      const origGetHighEntropy = navigator.userAgentData.getHighEntropyValues;\n");
         sb.append("      const hookedGetHighEntropy = function(hints) {\n");

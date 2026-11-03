@@ -45,6 +45,8 @@ public class WebViewPool {
 
     private static final String TAG = "WebViewPool";
     private static final int MAX_HEADLESS_INSTANCES = 8;
+    public static final String DEFAULT_DESKTOP_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
     public interface OnPagesListChangedListener {
         void onPagesListChanged();
@@ -584,9 +586,10 @@ public class WebViewPool {
         settings.setSupportMultipleWindows(true);
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
 
-        if (customUserAgent != null && !customUserAgent.isEmpty()) {
-            settings.setUserAgentString(customUserAgent);
-        }
+                String effectiveUA = (customUserAgent != null && !customUserAgent.trim().isEmpty())
+                ? customUserAgent.trim()
+                : DEFAULT_DESKTOP_USER_AGENT;
+        settings.setUserAgentString(effectiveUA);
 
         CookieManager cm = getCookieManager(profileName);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -684,7 +687,7 @@ public class WebViewPool {
         if (lower.contains("xiaohongshu") || lower.contains("xhs") || lower.contains("red")) return "小红书";
         if (lower.contains("weibo")) return "微博";
         if (lower.contains("bilibili") || lower.contains("bili")) return "哔哩哔哩";
-        if (lower.contains("channels") || lower.contains("weixin") || lower.contains("wx")) return "视频号";
+        if (lower.contains("channels") || lower.contains("weixin") || lower.contains("wx") || lower.contains("shipin") || lower.contains("sph")) return "视频号";
         if (lower.contains("baidu")) return "百度";
         if (lower.contains("doubao")) return "豆包";
         if (lower.contains("zhihu")) return "知乎";
@@ -699,9 +702,15 @@ public class WebViewPool {
         boolean hasAccount = !TextUtils.isEmpty(accountName) && !"null".equalsIgnoreCase(accountName.trim());
         boolean hasName = !TextUtils.isEmpty(name) && !"null".equalsIgnoreCase(name.trim());
 
-        if (hasAccount) {
+                if (hasAccount) {
             String acc = accountName.trim();
-            return !TextUtils.isEmpty(pName) ? (pName + " · " + acc) : acc;
+            if (!TextUtils.isEmpty(pName)) {
+                if (acc.startsWith(pName + "-") || acc.startsWith(pName + "·") || acc.startsWith(pName + "_")) {
+                    acc = acc.substring(pName.length() + 1).trim();
+                }
+                return pName + " · " + acc;
+            }
+            return acc;
         }
         if (hasName) {
             String n = name.trim();
