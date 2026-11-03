@@ -313,7 +313,7 @@ public class MainActivity extends AppCompatActivity {
         webViewPool.setOnActivePageChangedListener(newActivePage -> {
             if (newActivePage != null && newActivePage.webView != null) {
                 String activeUrl = newActivePage.webView.getUrl();
-                etUrl.setText(activeUrl != null ? activeUrl : "");
+                if (etUrl != null) etUrl.setText(activeUrl != null ? activeUrl : "");
                 updateNavState();
                 updateCookieBadge();
                 updatePagesBadge();
@@ -486,7 +486,7 @@ public class MainActivity extends AppCompatActivity {
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 super.onPageStarted(view, url, favicon);
                 progressBar.setVisibility(View.VISIBLE);
-                if (!etUrl.hasFocus()) {
+                if (etUrl != null && !etUrl.hasFocus()) {
                     etUrl.setText(url);
                 }
                 updateNavState();
@@ -499,7 +499,7 @@ public class MainActivity extends AppCompatActivity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 progressBar.setVisibility(View.GONE);
-                if (!etUrl.hasFocus()) {
+                if (etUrl != null && !etUrl.hasFocus()) {
                     etUrl.setText(url);
                 }
                 updateNavState();
@@ -822,6 +822,7 @@ public class MainActivity extends AppCompatActivity {
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 cardLp.setMargins(0, 0, 0, dpToPx(12));
                 card.setLayoutParams(cardLp);
+                card.setOnClickListener(v -> openSubTab(p.pageId));
 
                 // 1. 卡片标题与状态行
                 LinearLayout rowTop = new LinearLayout(this);
@@ -920,6 +921,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void navigateFromInput() {
+        if (etUrl == null) return;
         String input = etUrl.getText().toString().trim();
         if (TextUtils.isEmpty(input)) return;
 
@@ -945,7 +947,8 @@ public class MainActivity extends AppCompatActivity {
 
     public void setDebugToolbarVisible(boolean visible) {
         if (layoutTopBar != null) layoutTopBar.setVisibility(visible ? View.VISIBLE : View.GONE);
-        if (layoutBottomBar != null) layoutBottomBar.setVisibility(visible ? View.VISIBLE : View.GONE);
+        // 底部三大导航 (首页/云授权/标签) 为核心常驻原生底栏，始终保持显示
+        if (layoutBottomBar != null) layoutBottomBar.setVisibility(View.VISIBLE);
     }
 
     public void applyStatusBarSettings(String colorHex, boolean darkIcons, boolean immersive) {
