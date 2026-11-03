@@ -1,22 +1,25 @@
 {
   "dev": {
-    "appName": "移动浏览器基座 (开发版)",
+    "appName": "栖界 (开发版)",
     "applicationId": "com.xinmeitool.qijietest",
     "appUrl": "http://10.0.2.2:8000/mobile",
+    "appIcon": "resources/icons/icon-dev.png",
     "buildType": "debug",
     "outputDir": "dist/dev"
   },
   "test": {
-    "appName": "移动浏览器基座 (测试版)",
+    "appName": "栖界 (测试版)",
     "applicationId": "com.xinmeitool.qijietest",
     "appUrl": "https://test.example.com",
+    "appIcon": "resources/icons/icon-dev.png",
     "buildType": "release",
     "outputDir": "dist/test"
   },
   "prod": {
-    "appName": "移动浏览器基座",
+    "appName": "栖界",
     "applicationId": "com.xinmeitool.qijie",
     "appUrl": "https://qijie.xinmeitool.com",
+    "appIcon": "resources/icons/icon-prod.png",
     "buildType": "release",
     "outputDir": "dist/prod"
   }

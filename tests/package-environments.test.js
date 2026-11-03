@@ -64,6 +64,9 @@ async function testPackageEnvironments() {
   assert.strictEqual(androidCfg.window.defaultUrl, config.prod.appUrl, '原生配置应被更新为当前构建环境的目标 URL');
   assert.strictEqual(androidCfg.app.name, config.prod.appName);
   assert.strictEqual(androidCfg.app.appId, 'com.xinmeitool.qijie');
+  assert.strictEqual(prodResult.appName, '栖界');
+  const stringsXml = fs.readFileSync(path.resolve(__dirname, '../app/src/main/res/values/strings.xml'), 'utf8');
+  assert.ok(stringsXml.includes('<string name="app_name">栖界</string>'), 'strings.xml 中的 app_name 必须注入为 栖界');
 
   console.log('    ✔ 多环境打包配置、URL 隔离与独立产物目录检验 100% 通过！\n');
 }

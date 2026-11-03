@@ -1,6 +1,10 @@
 package com.example.cookiebrowser.core;
 
 import android.content.Context;
+import android.content.Intent;
+import android.content.ActivityNotFoundException;
+import android.os.Message;
+import android.webkit.WebChromeClient;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -55,6 +59,8 @@ public class WebViewPool {
         public final String profileName;
         public final HardwareConfig hardwareConfig;
         public final long createdAt;
+        public String title = "新标签页";
+        public String url = "";
 
         public ManagedPage(String pageId, WebView webView, boolean isHeadless, boolean isForeground, String profileName, HardwareConfig hardwareConfig) {
             this.pageId = pageId;
@@ -168,6 +174,10 @@ public class WebViewPool {
         }
 
         ManagedPage mainPage = new ManagedPage(pageId, mainWebView, false, true, profileName, hw);
+        mainPage.title = "SaaS 控制台";
+        if (mainWebView.getUrl() != null) {
+            mainPage.url = mainWebView.getUrl();
+        }
         pages.put(pageId, mainPage);
     }
 
@@ -276,6 +286,81 @@ public class WebViewPool {
                 Log.e(TAG, "Headless WebView render process gone for " + pageId);
                 destroyPage(pageId);
                 return true;
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return handleUrlScheme(view, url);
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if (request != null && request.getUrl() != null) {
+                    return handleUrlScheme(view, request.getUrl().toString());
+                }
+                return false;
+            }
+
+            private boolean handleUrlScheme(WebView view, String url) {
+                if (url == null || url.trim().isEmpty()) return false;
+                String trimmed = url.trim();
+                if (trimmed.startsWith("http://") || trimmed.startsWith("https://")
+                        || trimmed.startsWith("file://") || trimmed.startsWith("about:")
+                        || trimmed.startsWith("data:") || trimmed.startsWith("javascript:")) {
+                    return false;
+                }
+                try {
+                    Intent intent;
+                    if (trimmed.startsWith("intent://")) {
+                        intent = Intent.parseUri(trimmed, Intent.URI_INTENT_SCHEME);
+                    } else {
+                        intent = new Intent(Intent.ACTION_VIEW, Uri.parse(trimmed));
+                    }
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    context.startActivity(intent);
+                    return true;
+                } catch (Exception e) {
+                    Log.w(TAG, "Unhandled custom url scheme in sub-page: " + trimmed);
+                    return true;
+                }
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                ManagedPage p = pages.get(pageId);
+                if (p != null) {
+                    p.url = url;
+                }
+            }
+        });
+
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onReceivedTitle(WebView view, String title) {
+                super.onReceivedTitle(view, title);
+                ManagedPage page = pages.get(pageId);
+                if (page != null && title != null && !title.isEmpty()) {
+                    page.title = title;
+                }
+            }
+
+            @Override
+            public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
+                Log.i(TAG, "Sub-page requested createWindow: " + pageId);
+                ManagedPage newSub = createHeadlessPage("", targetProfile, hwConfig, null);
+                WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+                transport.setWebView(newSub.webView);
+                resultMsg.sendToTarget();
+                switchToForeground(newSub.pageId);
+                return true;
+            }
+
+            @Override
+            public void onCloseWindow(WebView window) {
+                Log.i(TAG, "Sub-page requested closeWindow: " + pageId);
+                destroyPage(pageId);
+                switchToForeground("main");
             }
         });
 
@@ -461,6 +546,8 @@ public class WebViewPool {
         settings.setAllowContentAccess(true);
         settings.setAllowFileAccessFromFileURLs(true);
         settings.setAllowUniversalAccessFromFileURLs(true);
+        settings.setSupportMultipleWindows(true);
+        settings.setJavaScriptCanOpenWindowsAutomatically(true);
 
         if (customUserAgent != null && !customUserAgent.isEmpty()) {
             settings.setUserAgentString(customUserAgent);

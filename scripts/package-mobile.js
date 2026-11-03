@@ -18,6 +18,45 @@ const DIST_ROOT = path.join(ROOT_DIR, 'dist');
 
 const ANDROID_CONFIG_PATH = path.join(ROOT_DIR, 'app', 'src', 'main', 'assets', 'app-config.json');
 const IOS_CONFIG_PATH = path.join(ROOT_DIR, 'ios', 'MobileElectron', 'app-config.json');
+const ANDROID_STRINGS_PATH = path.join(ROOT_DIR, 'app', 'src', 'main', 'res', 'values', 'strings.xml');
+const RES_DIR = path.join(ROOT_DIR, 'app', 'src', 'main', 'res');
+
+function updateAndroidStrings(appName) {
+  if (!fs.existsSync(ANDROID_STRINGS_PATH) || !appName) return;
+  let content = fs.readFileSync(ANDROID_STRINGS_PATH, 'utf8');
+  content = content.replace(/<string name="app_name">.*?<\/string>/, `<string name="app_name">${appName}<\/string>`);
+  fs.writeFileSync(ANDROID_STRINGS_PATH, content, 'utf8');
+}
+
+function updateAndroidAppIcon(iconRelPath) {
+  if (!iconRelPath) return;
+  const resolvedIcon = path.resolve(ROOT_DIR, iconRelPath);
+  if (!fs.existsSync(resolvedIcon)) {
+    console.warn(`⚠️ 指定的应用图标不存在: ${resolvedIcon}`);
+    return;
+  }
+
+  // 部署到 Android 各分辨率 mipmap 目录
+  const densities = [
+    { name: 'mipmap-mdpi', size: 48 },
+    { name: 'mipmap-hdpi', size: 72 },
+    { name: 'mipmap-xhdpi', size: 96 },
+    { name: 'mipmap-xxhdpi', size: 144 },
+    { name: 'mipmap-xxxhdpi', size: 192 }
+  ];
+
+  try {
+    for (const d of densities) {
+      const folder = path.join(RES_DIR, d.name);
+      if (!fs.existsSync(folder)) fs.mkdirSync(folder, { recursive: true });
+      fs.copyFileSync(resolvedIcon, path.join(folder, 'ic_launcher.png'));
+      fs.copyFileSync(resolvedIcon, path.join(folder, 'ic_launcher_round.png'));
+    }
+    console.log(`🖼️  已应用环境专属 App 图标: ${iconRelPath}`);
+  } catch (err) {
+    console.warn(`⚠️ 复制 App 图标失败: ${err.message}`);
+  }
+}
 
 function parseArgs() {
   const args = process.argv.slice(2);
@@ -155,6 +194,8 @@ async function packageMobile(cliOptions = {}) {
   console.log('⚙️  [2/4] 写入多端原生环境配置 (app-config.json)...');
   updateAppConfig(ANDROID_CONFIG_PATH, envConfig, targetUrl);
   updateAppConfig(IOS_CONFIG_PATH, envConfig, targetUrl);
+  updateAndroidStrings(envConfig.appName);
+  updateAndroidAppIcon(envConfig.appIcon);
 
   // 3. 构建核心 SDK
   if (!options.skipBuild) {
@@ -211,6 +252,7 @@ async function packageMobile(cliOptions = {}) {
     environment: envName,
     appName: envConfig.appName,
     applicationId: envConfig.applicationId,
+    appIcon: envConfig.appIcon || null,
     appUrl: targetUrl,
     buildType: buildType,
     outputDir: `dist/${envName}`,
