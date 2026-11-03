@@ -31,16 +31,11 @@ public class DomainWhitelistManager {
 
     private DomainWhitelistManager() {
         // 默认预置信任的白名单范例（可动态配置或从云端拉取）
-        addTier1Domain("*.baidu.com");
-        addTier1Domain("*.douyin.com");
-        addTier1Domain("*.github.com");
         addTier1Domain("localhost");
         addTier1Domain("127.0.0.1");
         addTier1Domain("10.0.2.2");
         addTier1Domain("appassets.androidplatform.net");
 
-        addTier2Domain("*.baidu.com");
-        addTier2Domain("*.douyin.com");
         addTier2Domain("localhost");
         addTier2Domain("127.0.0.1");
         addTier2Domain("10.0.2.2");
@@ -189,6 +184,70 @@ public class DomainWhitelistManager {
             }
         }
         return false;
+    }
+
+        /**
+     * 判断当前页面 URL 是否允许注入特权 window.desktopBridge 门面对象
+     * 遵循防风控铁律：仅允许本地资产、局域网调试以及明确受信任的 SaaS 业务页面注入，
+     * 所有第三方外部媒体平台页面绝对静默，保持全局 window 纯净无污染。
+     */
+    public boolean isDesktopBridgeAllowed(String url) {
+        if (TextUtils.isEmpty(url)) return false;
+        try {
+            Uri uri = Uri.parse(url);
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+
+            if ("file".equalsIgnoreCase(scheme) || "local".equalsIgnoreCase(scheme)) {
+                return true;
+            }
+            if (TextUtils.isEmpty(host)) {
+                return false;
+            }
+
+            if ("appassets.androidplatform.net".equalsIgnoreCase(host)) {
+                return true;
+            }
+
+            host = host.toLowerCase();
+
+            // 第三方媒体平台页面绝对静默，严禁暴露特权桥接
+            if (isThirdPartyPlatformHost(host)) {
+                return false;
+            }
+
+            // 本地开发与测试放行
+            if (isLocalOrLanHost(host)) {
+                return true;
+            }
+
+            return matchesAny(host, tier1Whitelist) || matchesAny(host, tier2Whitelist);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public boolean isThirdPartyPlatformHost(String host) {
+        if (host == null) return false;
+        String h = host.toLowerCase();
+        return h.contains("douyin.com")
+                || h.contains("amemv.com")
+                || h.contains("tiktok.com")
+                || h.contains("weibo.com")
+                || h.contains("bilibili.com")
+                || h.contains("xiaohongshu.com")
+                || h.contains("kuaishou.com");
+    }
+
+    public Set<String> getDesktopBridgeAllowedOriginRules() {
+        Set<String> origins = new HashSet<>();
+        origins.add("https://appassets.androidplatform.net");
+        origins.add("http://localhost:*");
+        origins.add("https://localhost:*");
+        origins.add("http://127.0.0.1:*");
+        origins.add("https://127.0.0.1:*");
+        origins.add("http://10.0.2.2:*");
+        return origins;
     }
 
     public Set<String> getTier1Whitelist() {
