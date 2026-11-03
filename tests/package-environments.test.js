@@ -28,6 +28,7 @@ async function testPackageEnvironments() {
   });
   assert.strictEqual(devResult.environment, 'dev');
   assert.strictEqual(devResult.appUrl, config.dev.appUrl);
+  assert.strictEqual(devResult.applicationId, 'com.xinmeitool.qijietest');
   assert.strictEqual(devResult.outputDir, 'dist/dev');
 
   const devInfoPath = path.resolve(__dirname, '../dist/dev/build-info.json');
@@ -44,6 +45,7 @@ async function testPackageEnvironments() {
   });
   assert.strictEqual(prodResult.environment, 'prod');
   assert.strictEqual(prodResult.appUrl, config.prod.appUrl);
+  assert.strictEqual(prodResult.applicationId, 'com.xinmeitool.qijie');
   assert.strictEqual(prodResult.outputDir, 'dist/prod');
 
   const prodInfoPath = path.resolve(__dirname, '../dist/prod/build-info.json');
@@ -61,6 +63,7 @@ async function testPackageEnvironments() {
   const androidCfg = JSON.parse(fs.readFileSync(androidConfigPath, 'utf8'));
   assert.strictEqual(androidCfg.window.defaultUrl, config.prod.appUrl, '原生配置应被更新为当前构建环境的目标 URL');
   assert.strictEqual(androidCfg.app.name, config.prod.appName);
+  assert.strictEqual(androidCfg.app.appId, 'com.xinmeitool.qijie');
 
   console.log('    ✔ 多环境打包配置、URL 隔离与独立产物目录检验 100% 通过！\n');
 }

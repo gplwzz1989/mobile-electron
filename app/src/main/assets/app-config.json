@@ -1,7 +1,7 @@
 {
   "app": {
     "name": "移动浏览器基座",
-    "appId": "com.example.cookiebrowser",
+    "appId": "com.xinmeitool.qijie",
     "version": "2.0.0"
   },
   "window": {

@@ -23,7 +23,7 @@ android {
     compileSdk 34
 
     defaultConfig {
-        applicationId "com.example.cookiebrowser"
+        applicationId (project.hasProperty("customApplicationId") ? project.property("customApplicationId") : "com.xinmeitool.qijie")
         minSdk 21
         targetSdk 34
         versionCode 1

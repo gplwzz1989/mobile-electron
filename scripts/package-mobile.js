@@ -86,7 +86,7 @@ function updateAppConfig(configPath, envConfig, targetUrl) {
   if (!config.security) config.security = {};
 
   config.app.name = envConfig.appName || config.app.name || 'Mobile Electron App';
-  config.app.appId = envConfig.applicationId || config.app.appId || 'com.example.cookiebrowser';
+  config.app.appId = envConfig.applicationId || config.app.appId || 'com.xinmeitool.qijie';
   config.window.defaultUrl = targetUrl;
 
   let host = '';
@@ -173,9 +173,12 @@ async function packageMobile(cliOptions = {}) {
     console.log(`\n🤖 [4/4] 执行 Android Gradle 构建 (:app:assemble${buildType.charAt(0).toUpperCase() + buildType.slice(1)})...`);
     const gradleCmd = process.platform === 'win32' ? '.\\gradlew.bat' : './gradlew';
     const gradleTask = buildType.toLowerCase() === 'debug' ? 'assembleDebug' : 'assembleRelease';
+    const appIdFlag = envConfig.applicationId ? `"-PcustomApplicationId=${envConfig.applicationId}"` : '';
+    const fullGradleCmd = `${gradleCmd} ${gradleTask} ${appIdFlag}`.trim();
+    console.log(`执行构建命令: ${fullGradleCmd}`);
 
     try {
-      execSync(`${gradleCmd} ${gradleTask}`, { cwd: ROOT_DIR, stdio: 'inherit' });
+      execSync(fullGradleCmd, { cwd: ROOT_DIR, stdio: 'inherit' });
     } catch (err) {
       throw new Error(`Gradle 打包失败: ${err.message}`);
     }
