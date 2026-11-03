@@ -122,6 +122,10 @@ public class WebViewPool: NSObject {
         let userScript = WKUserScript(source: stealthScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
         config.userContentController.addUserScript(userScript)
 
+        let bridgeScript = JsBridgeEngine.generateDesktopBridgeScript()
+        let bridgeUserScript = WKUserScript(source: bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
+        config.userContentController.addUserScript(bridgeUserScript)
+
         let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 1, height: 1), configuration: config)
         webView.isHidden = true
         if let ua = customUA, !ua.isEmpty {

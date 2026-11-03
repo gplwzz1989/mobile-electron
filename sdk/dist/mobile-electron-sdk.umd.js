@@ -47,6 +47,7 @@ var MobileElectronFacade = (() => {
     StorageModule: () => StorageModule,
     TabBarModule: () => TabBarModule,
     WindowModule: () => WindowModule,
+    createDesktopBridge: () => createDesktopBridge,
     default: () => index_default,
     electron: () => electron,
     mobileElectron: () => mobileElectron
@@ -54,10 +55,284 @@ var MobileElectronFacade = (() => {
 
   // src/mock.ts
   var _MockEngine = class _MockEngine {
+    static addMockEventListener(handler) {
+      _MockEngine.eventHandlers.add(handler);
+      return () => _MockEngine.eventHandlers.delete(handler);
+    }
+    static emitMockEvent(eventName, data) {
+      _MockEngine.eventHandlers.forEach((fn) => {
+        try {
+          fn(eventName, data);
+        } catch (e) {
+        }
+      });
+      if (typeof _MockEngine.onMockEvent === "function") {
+        try {
+          _MockEngine.onMockEvent(eventName, data);
+        } catch (e) {
+        }
+      }
+    }
     static mockInvoke(module, action, params = {}) {
-      var _a, _b, _c, _d;
+      var _a, _b, _c, _d, _e, _f;
       console.warn(`[MobileElectron Mock] (${module}.${action}) called outside of native container. Returning mock fallback.`, params);
       switch (`${module}.${action}`) {
+        case "system.getRuntime":
+        case "system.runtime":
+          return Promise.resolve({
+            ok: true,
+            code: "SUCCESS",
+            message: "\u83B7\u53D6\u7CFB\u7EDF\u8FD0\u884C\u65F6\u4FE1\u606F\u6210\u529F",
+            platform: "web-mock",
+            appName: "Mobile Electron Mock",
+            version: "2.0.0",
+            protocolVersion: 1,
+            shellVersion: 2,
+            capabilities: [
+              "session-restore-v1",
+              "mobile-runtime-v1",
+              "biometrics",
+              "floating-window",
+              "platform-runtime-v3"
+            ]
+          });
+        case "system.controlWindow":
+          return Promise.resolve({ ok: true, success: true });
+        case "system.getUpdateStatus":
+          return Promise.resolve({ ok: true, code: "SUCCESS", status: "idle", currentVersion: "2.0.0" });
+        case "system.checkUpdates":
+          return Promise.resolve({ ok: true, code: "SUCCESS", hasUpdate: false, message: "\u5F53\u524D\u5DF2\u662F\u6700\u65B0\u7248\u672C" });
+        case "system.installUpdate":
+          return Promise.resolve({ ok: true, code: "SUCCESS", message: "\u70ED\u66F4\u5C31\u7EEA\uFF0C\u91CD\u542F\u751F\u6548" });
+        case "environments.prepareLaunch":
+        case "environment.prepareLaunch":
+          return Promise.resolve({
+            ok: true,
+            requestId: "mock_req_" + Date.now(),
+            protocol: "desktop-launch-v1",
+            scope: (params == null ? void 0 : params.scope) || "default",
+            resourceId: (params == null ? void 0 : params.resourceId) || "res_1",
+            publicKey: "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0mockkey...\n-----END PUBLIC KEY-----\n",
+            nonce: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            data: {
+              requestId: "mock_req_" + Date.now(),
+              protocol: "desktop-launch-v1",
+              scope: (params == null ? void 0 : params.scope) || "default",
+              resourceId: (params == null ? void 0 : params.resourceId) || "res_1"
+            }
+          });
+        case "environments.launch":
+        case "environments.launchEncrypted":
+        case "environment.launch":
+        case "environment.launchEncrypted":
+          return Promise.resolve({
+            ok: true,
+            tabId: "tab_env_" + Date.now(),
+            environmentId: ((_a = params == null ? void 0 : params.envelope) == null ? void 0 : _a.resourceId) || (params == null ? void 0 : params.resourceId) || "res_1",
+            data: {
+              tabId: "tab_env_" + Date.now(),
+              environmentId: ((_b = params == null ? void 0 : params.envelope) == null ? void 0 : _b.resourceId) || (params == null ? void 0 : params.resourceId) || "res_1"
+            }
+          });
+        case "environments.list":
+        case "environment.list":
+          return Promise.resolve({
+            ok: true,
+            environments: [{ id: "main", profileId: "default", active: true }],
+            tabs: [{ id: "main", profileId: "default", active: true }],
+            data: [{ id: "main", profileId: "default", active: true }]
+          });
+        case "environments.close":
+        case "environments.remove":
+        case "environments.update":
+        case "environment.close":
+        case "environment.remove":
+        case "environment.update":
+          return Promise.resolve({ ok: true, success: true });
+        case "session.observe":
+        case "session.open":
+        case "sessions.observe":
+        case "sessions.open":
+          return Promise.resolve({
+            ok: true,
+            id: "sess_job_" + Date.now(),
+            data: { id: "sess_job_" + Date.now() }
+          });
+        case "session.read":
+        case "sessions.read":
+          return Promise.resolve({
+            ok: true,
+            id: (params == null ? void 0 : params.id) || "sess_job_1",
+            storageKeys: {},
+            data: { id: (params == null ? void 0 : params.id) || "sess_job_1" }
+          });
+        case "session.capture":
+        case "sessions.capture":
+          return Promise.resolve({
+            ok: true,
+            wrappedKey: "bW9ja193cmFwcGVkX2tleQ==",
+            iv: "bW9ja19pdg==",
+            ciphertext: "bW9ja19jaXBoZXJ0ZXh0",
+            tag: "bW9ja190YWc=",
+            data: {
+              wrappedKey: "bW9ja193cmFwcGVkX2tleQ==",
+              iv: "bW9ja19pdg==",
+              ciphertext: "bW9ja19jaXBoZXJ0ZXh0",
+              tag: "bW9ja190YWc="
+            }
+          });
+        case "session.close":
+        case "sessions.close":
+          return Promise.resolve({ ok: true, success: true });
+        // ================= 多标签 / 页面池 (Tabs) Mock =================
+        case "tabs.list":
+        case "tab.list":
+          return Promise.resolve({
+            ok: true,
+            code: "SUCCESS",
+            tabs: [
+              { id: "main", tabId: "main", title: "\u4E3B\u63A7\u5236\u53F0", url: "https://app.local", active: true, isHeadless: false, isFloating: false, profileId: "default" },
+              { id: "tab_sub_1", tabId: "tab_sub_1", title: "\u6296\u97F3\u521B\u4F5C\u8005\u4E2D\u5FC3", url: "https://creator.douyin.com", active: false, isHeadless: false, isFloating: false, profileId: "profile_shop_1" }
+            ],
+            data: [
+              { id: "main", tabId: "main", title: "\u4E3B\u63A7\u5236\u53F0", url: "https://app.local", active: true, isHeadless: false, isFloating: false, profileId: "default" },
+              { id: "tab_sub_1", tabId: "tab_sub_1", title: "\u6296\u97F3\u521B\u4F5C\u8005\u4E2D\u5FC3", url: "https://creator.douyin.com", active: false, isHeadless: false, isFloating: false, profileId: "profile_shop_1" }
+            ],
+            activeTabId: "main"
+          });
+        case "tabs.select":
+        case "tabs.activate":
+        case "tab.select":
+        case "tab.activate": {
+          const targetId = (params == null ? void 0 : params.id) || (params == null ? void 0 : params.tabId) || "main";
+          _MockEngine.emitMockEvent("tabs:changed", {
+            tabs: [{ id: targetId, tabId: targetId, active: true }],
+            activeId: targetId,
+            timestamp: Date.now()
+          });
+          return Promise.resolve({
+            ok: true,
+            code: "SUCCESS",
+            activeId: targetId,
+            data: { activeId: targetId }
+          });
+        }
+        case "tabs.close":
+        case "tab.close": {
+          const targetId = (params == null ? void 0 : params.id) || (params == null ? void 0 : params.tabId) || "tab_sub_1";
+          _MockEngine.emitMockEvent("tabs:changed", {
+            tabs: [{ id: "main", tabId: "main", active: true }],
+            activeId: "main",
+            timestamp: Date.now()
+          });
+          return Promise.resolve({
+            ok: true,
+            code: "SUCCESS",
+            closedId: targetId,
+            data: { closedId: targetId }
+          });
+        }
+        case "tabs.create":
+        case "tab.create": {
+          const newId = "tab_created_" + Date.now();
+          _MockEngine.emitMockEvent("tabs:changed", {
+            tabs: [{ id: newId, tabId: newId, active: true, url: (params == null ? void 0 : params.url) || "" }],
+            activeId: newId,
+            timestamp: Date.now()
+          });
+          return Promise.resolve({
+            ok: true,
+            code: "SUCCESS",
+            tabId: newId,
+            id: newId,
+            url: (params == null ? void 0 : params.url) || "",
+            data: { tabId: newId, id: newId }
+          });
+        }
+        case "tabs.navigate":
+        case "tab.navigate":
+          return Promise.resolve({
+            ok: true,
+            code: "SUCCESS",
+            url: (params == null ? void 0 : params.url) || "",
+            data: { url: (params == null ? void 0 : params.url) || "" }
+          });
+        case "tabs.dashboard":
+        case "tab.dashboard":
+          return Promise.resolve({
+            ok: true,
+            code: "SUCCESS",
+            activeId: "main",
+            data: { activeId: "main" }
+          });
+        case "tabs.openDevTools":
+        case "tab.openDevTools":
+          return Promise.resolve({
+            ok: true,
+            code: "SUCCESS",
+            opened: true,
+            data: { opened: true }
+          });
+        // ================= 平台认证与任务调度 (Platform / Tasks) Mock =================
+        case "platform.getStatus":
+          return Promise.resolve({
+            ok: true,
+            code: "SUCCESS",
+            platform: "web-mock",
+            appName: "Mobile Electron Mock",
+            version: "2.0.0",
+            protocolVersion: 1,
+            shellVersion: 2,
+            supportedPlatforms: ["douyin", "weibo", "bilibili", "kuaishou", "xiaohongshu"],
+            taskPollingSupported: true,
+            biometricsSupported: true,
+            storageIsolationSupported: true,
+            data: {
+              platform: "web-mock",
+              supportedPlatforms: ["douyin", "weibo", "bilibili", "kuaishou", "xiaohongshu"]
+            }
+          });
+        case "platform.startTask":
+        case "platform.startAuth":
+        case "tasks.execute":
+        case "task.execute": {
+          const taskId = "task_mock_" + Date.now();
+          return Promise.resolve({
+            ok: true,
+            code: "SUCCESS",
+            taskId,
+            status: "RUNNING",
+            platform: (params == null ? void 0 : params.platform) || "douyin",
+            data: { taskId, status: "RUNNING" }
+          });
+        }
+        case "platform.pollTask":
+        case "tasks.query":
+        case "task.query": {
+          const taskId = (params == null ? void 0 : params.taskId) || (params == null ? void 0 : params.id) || "task_mock_1";
+          return Promise.resolve({
+            ok: true,
+            code: "SUCCESS",
+            taskId,
+            status: "SUCCESS",
+            progress: 100,
+            result: { authorized: true, profileId: (params == null ? void 0 : params.profileId) || "default" },
+            data: { taskId, status: "SUCCESS" }
+          });
+        }
+        case "platform.cancelTask":
+        case "platform.cancelAuth":
+        case "tasks.cancel":
+        case "task.cancel": {
+          const taskId = (params == null ? void 0 : params.taskId) || (params == null ? void 0 : params.id) || "task_mock_1";
+          return Promise.resolve({
+            ok: true,
+            code: "SUCCESS",
+            taskId,
+            status: "CANCELLED",
+            data: { taskId, status: "CANCELLED" }
+          });
+        }
         case "app.getInfo":
           return Promise.resolve({
             appName: "Mobile Electron Web App (Dev Mode)",
@@ -205,9 +480,7 @@ var MobileElectronFacade = (() => {
           if (typeof window !== "undefined" && window.__onNativeRpcEvent) {
             window.__onNativeRpcEvent(JSON.stringify({ event: "ipc.message", data: eventPayload }));
           }
-          if (_MockEngine.onMockEvent) {
-            _MockEngine.onMockEvent("ipc.message", eventPayload);
-          }
+          _MockEngine.emitMockEvent("ipc.message", eventPayload);
           return Promise.resolve({ success: true, recipientCount: 1 });
         }
         case "ipc.sendTo": {
@@ -221,9 +494,7 @@ var MobileElectronFacade = (() => {
           if (typeof window !== "undefined" && window.__onNativeRpcEvent) {
             window.__onNativeRpcEvent(JSON.stringify({ event: "ipc.message", data: eventPayload }));
           }
-          if (_MockEngine.onMockEvent) {
-            _MockEngine.onMockEvent("ipc.message", eventPayload);
-          }
+          _MockEngine.emitMockEvent("ipc.message", eventPayload);
           return Promise.resolve({ success: true, targetId: params.targetId });
         }
         case "dialog.alert":
@@ -504,8 +775,8 @@ var MobileElectronFacade = (() => {
             buildNumber: 210,
             isHotUpdated: true,
             source: "sandbox",
-            updateType: ((_a = params == null ? void 0 : params.diff) == null ? void 0 : _a.canUseDiff) ? "incremental_diff" : "full_package",
-            diffFilesCount: ((_b = params == null ? void 0 : params.diff) == null ? void 0 : _b.canUseDiff) ? 2 : 0,
+            updateType: ((_c = params == null ? void 0 : params.diff) == null ? void 0 : _c.canUseDiff) ? "incremental_diff" : "full_package",
+            diffFilesCount: ((_d = params == null ? void 0 : params.diff) == null ? void 0 : _d.canUseDiff) ? 2 : 0,
             hash: "sha256:mock_hash_for_browser_test",
             appliedAt: Date.now()
           });
@@ -639,9 +910,9 @@ ${(params == null ? void 0 : params.description) || "\u6A21\u62DF\u6307\u7EB9/\u
         case "screen.getOrientation":
           return Promise.resolve({ orientation: "portrait" });
         case "screen.setKeepScreenOn":
-          return Promise.resolve({ success: true, keepScreenOn: (_c = params == null ? void 0 : params.keepScreenOn) != null ? _c : true });
+          return Promise.resolve({ success: true, keepScreenOn: (_e = params == null ? void 0 : params.keepScreenOn) != null ? _e : true });
         case "screen.setBrightness":
-          return Promise.resolve({ success: true, brightness: (_d = params == null ? void 0 : params.brightness) != null ? _d : 1 });
+          return Promise.resolve({ success: true, brightness: (_f = params == null ? void 0 : params.brightness) != null ? _f : 1 });
         case "screen.getBrightness":
           return Promise.resolve({ brightness: 1 });
         // ================= 软键盘 Mock =================
@@ -708,6 +979,7 @@ ${(params == null ? void 0 : params.description) || "\u6A21\u62DF\u6307\u7EB9/\u
     }
   };
   _MockEngine.isMockEnabled = true;
+  _MockEngine.eventHandlers = /* @__PURE__ */ new Set();
   _MockEngine.memoryStorage = /* @__PURE__ */ new Map();
   _MockEngine.memorySecureStorage = /* @__PURE__ */ new Map();
   _MockEngine.mockFloatingWindows = /* @__PURE__ */ new Map();
@@ -856,12 +1128,12 @@ ${(params == null ? void 0 : params.description) || "\u6A21\u62DF\u6307\u7EB9/\u
       this.eventListeners = /* @__PURE__ */ new Map();
       this.platform = this.detectPlatform();
       this.initBridgeListener();
-      MockEngine.onMockEvent = (eventName, data) => {
+      MockEngine.addMockEventListener((eventName, data) => {
         const listeners = this.eventListeners.get(eventName);
         if (listeners) {
           listeners.forEach((fn) => fn(data));
         }
-      };
+      });
     }
     get currentPlatform() {
       return this.platform;
@@ -878,7 +1150,14 @@ ${(params == null ? void 0 : params.description) || "\u6A21\u62DF\u6307\u7EB9/\u
     }
     initBridgeListener() {
       if (typeof window === "undefined") return;
+      const prevResponse = window.__onNativeRpcResponse;
       window.__onNativeRpcResponse = (responseJson) => {
+        if (typeof prevResponse === "function") {
+          try {
+            prevResponse(responseJson);
+          } catch (e) {
+          }
+        }
         try {
           const response = typeof responseJson === "string" ? JSON.parse(responseJson) : responseJson;
           const pending = this.pendingRequests.get(response.id);
@@ -895,7 +1174,14 @@ ${(params == null ? void 0 : params.description) || "\u6A21\u62DF\u6307\u7EB9/\u
           console.error("[MobileElectron] Failed to parse native response:", err);
         }
       };
+      const prevEvent = window.__onNativeRpcEvent;
       window.__onNativeRpcEvent = (eventJson) => {
+        if (typeof prevEvent === "function") {
+          try {
+            prevEvent(eventJson);
+          } catch (e) {
+          }
+        }
         try {
           const event = typeof eventJson === "string" ? JSON.parse(eventJson) : eventJson;
           const listeners = this.eventListeners.get(event.event);
@@ -2258,6 +2544,164 @@ ${(params == null ? void 0 : params.description) || "\u6A21\u62DF\u6307\u7EB9/\u
     }
   };
 
+  // src/desktopBridge.ts
+  function createDesktopBridge(client) {
+    const cli = client || new MobileElectronClient();
+    const safeInvoke = async (module, action, params = {}) => {
+      try {
+        const raw = await cli.invoke(module, action, params);
+        if (raw && typeof raw === "object") {
+          if (raw.ok === false) {
+            return {
+              ok: false,
+              code: raw.code || "FAILED",
+              error: raw.error || raw.message || "\u64CD\u4F5C\u5931\u8D25"
+            };
+          }
+          const result = {
+            ok: true,
+            code: "SUCCESS",
+            message: raw.message || "\u64CD\u4F5C\u6210\u529F",
+            ...raw
+          };
+          if (result.data === void 0) {
+            result.data = raw;
+          }
+          return result;
+        }
+        return { ok: true, code: "SUCCESS", data: raw };
+      } catch (err) {
+        return {
+          ok: false,
+          code: "NATIVE_ERROR",
+          error: (err == null ? void 0 : err.message) || "\u8C03\u7528\u79FB\u52A8\u539F\u751F\u6865\u63A5\u5F02\u5E38"
+        };
+      }
+    };
+    const platformName = cli.currentPlatform;
+    const capabilities = [
+      "session-restore-v1",
+      "mobile-runtime-v1",
+      "biometrics",
+      "floating-window",
+      "platform-runtime-v3"
+    ];
+    const platformObj = {
+      name: platformName,
+      toString: () => platformName,
+      valueOf: () => platformName,
+      getStatus: (req = {}) => safeInvoke("platform", "getStatus", req),
+      startAuth: (req = {}) => safeInvoke("platform", "startAuth", req),
+      cancelAuth: (req = {}) => safeInvoke("platform", "cancelAuth", req),
+      startTask: (req = {}) => safeInvoke("platform", "startTask", req),
+      pollTask: (req = {}) => safeInvoke("platform", "pollTask", req),
+      cancelTask: (req = {}) => safeInvoke("platform", "cancelTask", req)
+    };
+    const tabsListFn = (req = {}) => safeInvoke("tabs", "list", req);
+    const tabsMethods = {
+      list: (req = {}) => safeInvoke("tabs", "list", req),
+      select: (req) => safeInvoke("tabs", "select", typeof req === "string" ? { id: req } : req || {}),
+      activate: (req) => safeInvoke("tabs", "activate", typeof req === "string" ? { id: req } : req || {}),
+      close: (req) => safeInvoke("tabs", "close", typeof req === "string" ? { id: req } : req || {}),
+      navigate: (req = {}) => safeInvoke("tabs", "navigate", req),
+      create: (req = {}) => safeInvoke("tabs", "create", req),
+      openDevTools: (req) => safeInvoke("tabs", "openDevTools", typeof req === "string" ? { id: req } : req || {}),
+      dashboard: () => safeInvoke("tabs", "dashboard", {})
+    };
+    const tabsFacade = Object.assign(tabsListFn, tabsMethods);
+    const bridge = {
+      __initialized: true,
+      protocolVersion: 1,
+      shellVersion: 2,
+      platform: platformObj,
+      appName: "MobileElectron",
+      version: "2.0.0",
+      capabilities,
+      system: {
+        getRuntime: async (req = {}) => {
+          const res = await safeInvoke("system", "getRuntime", req);
+          if (!res.ok) return res;
+          const meta = {
+            platform: res.platform || platformName,
+            appName: res.appName || "MobileElectron",
+            version: res.version || "2.0.0",
+            protocolVersion: 1,
+            shellVersion: 2,
+            capabilities: res.capabilities || capabilities
+          };
+          return {
+            ok: true,
+            code: "SUCCESS",
+            message: "\u83B7\u53D6\u7CFB\u7EDF\u8FD0\u884C\u65F6\u4FE1\u606F\u6210\u529F",
+            data: meta,
+            ...meta
+          };
+        },
+        controlWindow: (req = {}) => safeInvoke("system", "controlWindow", req),
+        getUpdateStatus: (req = {}) => safeInvoke("system", "getUpdateStatus", req),
+        checkUpdates: (req = {}) => safeInvoke("system", "checkUpdates", req),
+        installUpdate: (req = {}) => safeInvoke("system", "installUpdate", req)
+      },
+      runtime: () => bridge.system.getRuntime(),
+      controlWindow: (req) => bridge.system.controlWindow(req),
+      windowAction: (action) => bridge.system.controlWindow({ action }),
+      updateStatus: () => bridge.system.getUpdateStatus(),
+      checkUpdates: () => bridge.system.checkUpdates(),
+      installUpdate: () => bridge.system.installUpdate(),
+      tabs: tabsFacade,
+      selectTab: (id) => bridge.tabs.select(id),
+      closeTab: (id) => bridge.tabs.close(id),
+      environments: {
+        list: (req = {}) => safeInvoke("environments", "list", req),
+        prepareLaunch: (req = {}) => safeInvoke("environments", "prepareLaunch", req),
+        launch: (req = {}) => safeInvoke("environments", "launch", req),
+        launchEncrypted: (req = {}) => safeInvoke("environments", "launchEncrypted", req),
+        close: (req) => safeInvoke("environments", "close", typeof req === "string" ? { id: req } : req || {}),
+        remove: (req) => safeInvoke("environments", "remove", typeof req === "string" ? { id: req } : req || {}),
+        update: (req = {}) => safeInvoke("environments", "update", req)
+      },
+      prepareLaunch: (req = {}) => bridge.environments.prepareLaunch(req),
+      launchEncrypted: (req = {}) => bridge.environments.launchEncrypted(req),
+      platformStatus: () => platformObj.getStatus(),
+      startPlatformTask: (payload = {}) => safeInvoke("platform", "startTask", payload),
+      pollPlatformTask: (payload = {}) => safeInvoke("platform", "pollTask", payload),
+      cancelPlatformTask: (payload = {}) => safeInvoke("platform", "cancelTask", payload),
+      tasks: {
+        execute: (req = {}) => safeInvoke("tasks", "execute", req),
+        query: (req = {}) => safeInvoke("tasks", "query", req),
+        cancel: (req = {}) => safeInvoke("tasks", "cancel", req)
+      },
+      executeTask: (payload = {}) => bridge.tasks.execute(payload),
+      queryTask: (payload = {}) => bridge.tasks.query(payload),
+      cancelTask: (payload = {}) => bridge.tasks.cancel(payload),
+      session: {
+        observe: (payload = {}) => safeInvoke("session", "observe", payload),
+        read: (payload = {}) => safeInvoke("session", "read", payload),
+        capture: (payload = {}) => safeInvoke("session", "capture", payload),
+        close: (payload = {}) => safeInvoke("session", "close", payload)
+      },
+      observeSession: (payload = {}) => safeInvoke("session", "observe", payload),
+      readSession: (payload = {}) => safeInvoke("session", "read", payload),
+      captureSession: (payload = {}) => safeInvoke("session", "capture", payload),
+      closeSession: (payload = {}) => safeInvoke("session", "close", payload),
+      events: {
+        on: (eventName, callback) => cli.on(eventName, callback),
+        once: (eventName, callback) => {
+          const unsub = cli.on(eventName, (data) => {
+            unsub();
+            callback(data);
+          });
+          return unsub;
+        }
+      },
+      onTabsChanged: (callback) => cli.on("tabs:changed", callback),
+      onTaskCompleted: (callback) => cli.on("tasks:completed", callback),
+      onUpdateChanged: (callback) => cli.on("updates:changed", callback),
+      onAuthSaved: (callback) => cli.on("authorization:saved", callback)
+    };
+    return bridge;
+  }
+
   // src/index.ts
   var MobileElectron = class {
     constructor() {
@@ -2286,6 +2730,7 @@ ${(params == null ? void 0 : params.description) || "\u6A21\u62DF\u6307\u7EB9/\u
       this.screen = new ScreenModule(this.client);
       this.keyboard = new KeyboardModule(this.client);
       this.battery = new BatteryModule(this.client);
+      this.desktopBridge = createDesktopBridge(this.client);
     }
     /** 当前运行平台: 'android' | 'ios' | 'web-mock' */
     get platform() {
@@ -2305,6 +2750,9 @@ ${(params == null ? void 0 : params.description) || "\u6A21\u62DF\u6307\u7EB9/\u
   if (typeof window !== "undefined") {
     window.MobileElectron = electron;
     window.mobileElectron = electron;
+    if (!window.desktopBridge) {
+      window.desktopBridge = electron.desktopBridge;
+    }
   }
   var index_default = electron;
   return __toCommonJS(index_exports);

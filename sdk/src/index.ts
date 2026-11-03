@@ -27,6 +27,7 @@ import { StatusBarModule } from './modules/statusBar';
 import { ScreenModule } from './modules/screen';
 import { KeyboardModule } from './modules/keyboard';
 import { BatteryModule } from './modules/battery';
+import { createDesktopBridge, DesktopBridge } from './desktopBridge';
 
 export * from './types';
 export { MobileElectronClient, Page } from './client';
@@ -54,6 +55,7 @@ export { ScreenModule } from './modules/screen';
 export { KeyboardModule } from './modules/keyboard';
 export { BatteryModule } from './modules/battery';
 export { MockEngine } from './mock';
+export * from './desktopBridge';
 
 /**
  * Mobile Electron 综合门面 SDK 对象 (涵盖 23+ 个全栈移动原生能力)
@@ -84,6 +86,7 @@ export class MobileElectron {
     public readonly screen: ScreenModule;
     public readonly keyboard: KeyboardModule;
     public readonly battery: BatteryModule;
+    public readonly desktopBridge: DesktopBridge;
 
     constructor() {
         this.client = new MobileElectronClient();
@@ -111,6 +114,7 @@ export class MobileElectron {
         this.screen = new ScreenModule(this.client);
         this.keyboard = new KeyboardModule(this.client);
         this.battery = new BatteryModule(this.client);
+        this.desktopBridge = createDesktopBridge(this.client);
     }
 
     /** 当前运行平台: 'android' | 'ios' | 'web-mock' */
@@ -137,6 +141,9 @@ export const mobileElectron = electron;
 if (typeof window !== 'undefined') {
     (window as any).MobileElectron = electron;
     (window as any).mobileElectron = electron;
+    if (!(window as any).desktopBridge) {
+        (window as any).desktopBridge = electron.desktopBridge;
+    }
 }
 
 export default electron;

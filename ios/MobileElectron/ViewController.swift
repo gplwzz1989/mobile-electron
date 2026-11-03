@@ -70,6 +70,10 @@ public class ViewController: UIViewController, WKNavigationDelegate, WindowContr
         let userScript = WKUserScript(source: stealthScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
         webConfig.userContentController.addUserScript(userScript)
 
+        let bridgeScript = JsBridgeEngine.generateDesktopBridgeScript()
+        let bridgeUserScript = WKUserScript(source: bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
+        webConfig.userContentController.addUserScript(bridgeUserScript)
+
         mainWebView = WKWebView(frame: foregroundContainer.bounds, configuration: webConfig)
         mainWebView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         mainWebView.navigationDelegate = self
@@ -100,6 +104,11 @@ public class ViewController: UIViewController, WKNavigationDelegate, WindowContr
         hotUpdatePlugin.bridgeEngine = bridgeEngine
         bridgeEngine.registerPlugin(hotUpdatePlugin)
         bridgeEngine.registerPlugin(IpcPlugin())
+        bridgeEngine.registerPlugin(SystemPlugin(windowController: self))
+        bridgeEngine.registerPlugin(EnvironmentPlugin())
+        bridgeEngine.registerPlugin(SessionPlugin())
+        bridgeEngine.registerPlugin(TabsPlugin())
+        bridgeEngine.registerPlugin(PlatformPlugin())
 
         IpcHub.shared.registerView(id: "main") { [weak self] in self?.mainWebView }
 

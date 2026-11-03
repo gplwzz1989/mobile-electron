@@ -460,10 +460,26 @@ public class FloatingWindowManager {
             json.put("y", holder.currentYDp);
             json.put("isMinimized", holder.isMinimized);
             json.put("isVisible", holder.isVisible);
-            return json;
+                        return json;
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /**
+     * 获取所有活跃悬浮窗的状态列表
+     */
+    public java.util.List<JSONObject> getAllFloatingWindowStates() {
+        java.util.List<JSONObject> list = new java.util.ArrayList<>();
+        synchronized (activeWindows) {
+            for (FloatingWindowHolder holder : activeWindows.values()) {
+                JSONObject obj = getFloatingWindowState(holder.id);
+                if (obj != null) {
+                    list.add(obj);
+                }
+            }
+        }
+        return list;
     }
 
     public void closeAll() {

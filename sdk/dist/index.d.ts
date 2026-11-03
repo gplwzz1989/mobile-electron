@@ -26,6 +26,7 @@ import { StatusBarModule } from './modules/statusBar';
 import { ScreenModule } from './modules/screen';
 import { KeyboardModule } from './modules/keyboard';
 import { BatteryModule } from './modules/battery';
+import { DesktopBridge } from './desktopBridge';
 export * from './types';
 export { MobileElectronClient, Page } from './client';
 export { BrowserModule } from './modules/browser';
@@ -52,6 +53,7 @@ export { ScreenModule } from './modules/screen';
 export { KeyboardModule } from './modules/keyboard';
 export { BatteryModule } from './modules/battery';
 export { MockEngine } from './mock';
+export * from './desktopBridge';
 /**
  * Mobile Electron 综合门面 SDK 对象 (涵盖 23+ 个全栈移动原生能力)
  */
@@ -81,6 +83,7 @@ export declare class MobileElectron {
     readonly screen: ScreenModule;
     readonly keyboard: KeyboardModule;
     readonly battery: BatteryModule;
+    readonly desktopBridge: DesktopBridge;
     constructor();
     /** 当前运行平台: 'android' | 'ios' | 'web-mock' */
     get platform(): import("./types").Platform;

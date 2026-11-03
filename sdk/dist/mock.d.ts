@@ -5,6 +5,9 @@
 export declare class MockEngine {
     static isMockEnabled: boolean;
     static onMockEvent?: (eventName: string, data: any) => void;
+    private static eventHandlers;
+    static addMockEventListener(handler: (eventName: string, data: any) => void): () => void;
+    static emitMockEvent(eventName: string, data: any): void;
     private static memoryStorage;
     private static memorySecureStorage;
     private static mockFloatingWindows;

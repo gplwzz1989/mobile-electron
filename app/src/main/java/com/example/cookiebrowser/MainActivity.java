@@ -64,6 +64,9 @@ import com.example.cookiebrowser.plugins.SecureStoragePlugin;
 import com.example.cookiebrowser.plugins.WindowPlugin;
 import com.example.cookiebrowser.plugins.TabBarPlugin;
 import com.example.cookiebrowser.plugins.DebugPlugin;
+import com.example.cookiebrowser.plugins.SystemPlugin;
+import com.example.cookiebrowser.plugins.EnvironmentPlugin;
+import com.example.cookiebrowser.plugins.SessionPlugin;
 import com.example.cookiebrowser.security.DomainWhitelistManager;
 
 import android.graphics.BitmapFactory;
@@ -235,6 +238,9 @@ public class MainActivity extends AppCompatActivity {
             com.example.cookiebrowser.plugins.BatteryPlugin pageBattery = new com.example.cookiebrowser.plugins.BatteryPlugin(MainActivity.this);
             pageBattery.setBridgeEngine(pageEngine);
             pageEngine.registerPlugin(pageBattery);
+            pageEngine.registerPlugin(new SystemPlugin(MainActivity.this));
+            pageEngine.registerPlugin(new EnvironmentPlugin(webViewPool, MainActivity.this));
+            pageEngine.registerPlugin(new SessionPlugin(webViewPool));
             targetWebView.addJavascriptInterface(pageEngine, "AndroidBridge");
         });
 
@@ -282,6 +288,11 @@ public class MainActivity extends AppCompatActivity {
         com.example.cookiebrowser.plugins.BatteryPlugin mainBattery = new com.example.cookiebrowser.plugins.BatteryPlugin(this);
         mainBattery.setBridgeEngine(bridgeEngine);
         bridgeEngine.registerPlugin(mainBattery);
+        bridgeEngine.registerPlugin(new SystemPlugin(this));
+        bridgeEngine.registerPlugin(new EnvironmentPlugin(webViewPool, this));
+        bridgeEngine.registerPlugin(new SessionPlugin(webViewPool));
+        bridgeEngine.registerPlugin(new com.example.cookiebrowser.plugins.TabsPlugin(webViewPool, this, bridgeEngine));
+        bridgeEngine.registerPlugin(new com.example.cookiebrowser.plugins.PlatformPlugin(webViewPool, this, bridgeEngine));
 
         com.example.cookiebrowser.core.IpcHub.getInstance().registerView("main", webView);
         com.example.cookiebrowser.core.IpcHub.getInstance().setWebViewPool(webViewPool);
@@ -406,6 +417,7 @@ public class MainActivity extends AppCompatActivity {
                     etUrl.setText(url);
                 }
                 updateNavState();
+                view.evaluateJavascript(JsBridgeEngine.generateDesktopBridgeScript(), null);
             }
 
             @Override

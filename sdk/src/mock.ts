@@ -8,6 +8,21 @@ import { AppInfo, NativeResponse } from './types';
 export class MockEngine {
     public static isMockEnabled = true;
     public static onMockEvent?: (eventName: string, data: any) => void;
+    private static eventHandlers = new Set<(eventName: string, data: any) => void>();
+
+    public static addMockEventListener(handler: (eventName: string, data: any) => void): () => void {
+        MockEngine.eventHandlers.add(handler);
+        return () => MockEngine.eventHandlers.delete(handler);
+    }
+
+    public static emitMockEvent(eventName: string, data: any): void {
+        MockEngine.eventHandlers.forEach(fn => {
+            try { fn(eventName, data); } catch (e) {}
+        });
+        if (typeof MockEngine.onMockEvent === 'function') {
+            try { MockEngine.onMockEvent(eventName, data); } catch (e) {}
+        }
+    }
     private static memoryStorage = new Map<string, string>();
     private static memorySecureStorage = new Map<string, string>();
     private static mockFloatingWindows = new Map<string, any>();
@@ -17,6 +32,286 @@ export class MockEngine {
         console.warn(`[MobileElectron Mock] (${module}.${action}) called outside of native container. Returning mock fallback.`, params);
 
         switch (`${module}.${action}`) {
+            case 'system.getRuntime':
+            case 'system.runtime':
+                return Promise.resolve({
+                    ok: true,
+                    code: 'SUCCESS',
+                    message: '获取系统运行时信息成功',
+                    platform: 'web-mock',
+                    appName: 'Mobile Electron Mock',
+                    version: '2.0.0',
+                    protocolVersion: 1,
+                    shellVersion: 2,
+                    capabilities: [
+                        'session-restore-v1',
+                        'mobile-runtime-v1',
+                        'biometrics',
+                        'floating-window',
+                        'platform-runtime-v3'
+                    ]
+                } as unknown as T);
+
+            case 'system.controlWindow':
+                return Promise.resolve({ ok: true, success: true } as unknown as T);
+
+            case 'system.getUpdateStatus':
+                return Promise.resolve({ ok: true, code: 'SUCCESS', status: 'idle', currentVersion: '2.0.0' } as unknown as T);
+
+            case 'system.checkUpdates':
+                return Promise.resolve({ ok: true, code: 'SUCCESS', hasUpdate: false, message: '当前已是最新版本' } as unknown as T);
+
+            case 'system.installUpdate':
+                return Promise.resolve({ ok: true, code: 'SUCCESS', message: '热更就绪，重启生效' } as unknown as T);
+
+            case 'environments.prepareLaunch':
+            case 'environment.prepareLaunch':
+                return Promise.resolve({
+                    ok: true,
+                    requestId: 'mock_req_' + Date.now(),
+                    protocol: 'desktop-launch-v1',
+                    scope: params?.scope || 'default',
+                    resourceId: params?.resourceId || 'res_1',
+                    publicKey: '-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0mockkey...\n-----END PUBLIC KEY-----\n',
+                    nonce: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+                    data: {
+                        requestId: 'mock_req_' + Date.now(),
+                        protocol: 'desktop-launch-v1',
+                        scope: params?.scope || 'default',
+                        resourceId: params?.resourceId || 'res_1'
+                    }
+                } as unknown as T);
+
+            case 'environments.launch':
+            case 'environments.launchEncrypted':
+            case 'environment.launch':
+            case 'environment.launchEncrypted':
+                return Promise.resolve({
+                    ok: true,
+                    tabId: 'tab_env_' + Date.now(),
+                    environmentId: params?.envelope?.resourceId || params?.resourceId || 'res_1',
+                    data: {
+                        tabId: 'tab_env_' + Date.now(),
+                        environmentId: params?.envelope?.resourceId || params?.resourceId || 'res_1'
+                    }
+                } as unknown as T);
+
+            case 'environments.list':
+            case 'environment.list':
+                return Promise.resolve({
+                    ok: true,
+                    environments: [{ id: 'main', profileId: 'default', active: true }],
+                    tabs: [{ id: 'main', profileId: 'default', active: true }],
+                    data: [{ id: 'main', profileId: 'default', active: true }]
+                } as unknown as T);
+
+            case 'environments.close':
+            case 'environments.remove':
+            case 'environments.update':
+            case 'environment.close':
+            case 'environment.remove':
+            case 'environment.update':
+                return Promise.resolve({ ok: true, success: true } as unknown as T);
+
+            case 'session.observe':
+            case 'session.open':
+            case 'sessions.observe':
+            case 'sessions.open':
+                return Promise.resolve({
+                    ok: true,
+                    id: 'sess_job_' + Date.now(),
+                    data: { id: 'sess_job_' + Date.now() }
+                } as unknown as T);
+
+            case 'session.read':
+            case 'sessions.read':
+                return Promise.resolve({
+                    ok: true,
+                    id: params?.id || 'sess_job_1',
+                    storageKeys: {},
+                    data: { id: params?.id || 'sess_job_1' }
+                } as unknown as T);
+
+            case 'session.capture':
+            case 'sessions.capture':
+                return Promise.resolve({
+                    ok: true,
+                    wrappedKey: 'bW9ja193cmFwcGVkX2tleQ==',
+                    iv: 'bW9ja19pdg==',
+                    ciphertext: 'bW9ja19jaXBoZXJ0ZXh0',
+                    tag: 'bW9ja190YWc=',
+                    data: {
+                        wrappedKey: 'bW9ja193cmFwcGVkX2tleQ==',
+                        iv: 'bW9ja19pdg==',
+                        ciphertext: 'bW9ja19jaXBoZXJ0ZXh0',
+                        tag: 'bW9ja190YWc='
+                    }
+                } as unknown as T);
+
+                        case 'session.close':
+            case 'sessions.close':
+                return Promise.resolve({ ok: true, success: true } as unknown as T);
+
+            // ================= 多标签 / 页面池 (Tabs) Mock =================
+            case 'tabs.list':
+            case 'tab.list':
+                return Promise.resolve({
+                    ok: true,
+                    code: 'SUCCESS',
+                    tabs: [
+                        { id: 'main', tabId: 'main', title: '主控制台', url: 'https://app.local', active: true, isHeadless: false, isFloating: false, profileId: 'default' },
+                        { id: 'tab_sub_1', tabId: 'tab_sub_1', title: '抖音创作者中心', url: 'https://creator.douyin.com', active: false, isHeadless: false, isFloating: false, profileId: 'profile_shop_1' }
+                    ],
+                    data: [
+                        { id: 'main', tabId: 'main', title: '主控制台', url: 'https://app.local', active: true, isHeadless: false, isFloating: false, profileId: 'default' },
+                        { id: 'tab_sub_1', tabId: 'tab_sub_1', title: '抖音创作者中心', url: 'https://creator.douyin.com', active: false, isHeadless: false, isFloating: false, profileId: 'profile_shop_1' }
+                    ],
+                    activeTabId: 'main'
+                } as unknown as T);
+
+            case 'tabs.select':
+            case 'tabs.activate':
+            case 'tab.select':
+            case 'tab.activate': {
+                const targetId = params?.id || params?.tabId || 'main';
+                MockEngine.emitMockEvent('tabs:changed', {
+                    tabs: [{ id: targetId, tabId: targetId, active: true }],
+                    activeId: targetId,
+                    timestamp: Date.now()
+                });
+                return Promise.resolve({
+                    ok: true,
+                    code: 'SUCCESS',
+                    activeId: targetId,
+                    data: { activeId: targetId }
+                } as unknown as T);
+            }
+
+            case 'tabs.close':
+            case 'tab.close': {
+                const targetId = params?.id || params?.tabId || 'tab_sub_1';
+                MockEngine.emitMockEvent('tabs:changed', {
+                    tabs: [{ id: 'main', tabId: 'main', active: true }],
+                    activeId: 'main',
+                    timestamp: Date.now()
+                });
+                return Promise.resolve({
+                    ok: true,
+                    code: 'SUCCESS',
+                    closedId: targetId,
+                    data: { closedId: targetId }
+                } as unknown as T);
+            }
+
+            case 'tabs.create':
+            case 'tab.create': {
+                const newId = 'tab_created_' + Date.now();
+                MockEngine.emitMockEvent('tabs:changed', {
+                    tabs: [{ id: newId, tabId: newId, active: true, url: params?.url || '' }],
+                    activeId: newId,
+                    timestamp: Date.now()
+                });
+                return Promise.resolve({
+                    ok: true,
+                    code: 'SUCCESS',
+                    tabId: newId,
+                    id: newId,
+                    url: params?.url || '',
+                    data: { tabId: newId, id: newId }
+                } as unknown as T);
+            }
+
+            case 'tabs.navigate':
+            case 'tab.navigate':
+                return Promise.resolve({
+                    ok: true,
+                    code: 'SUCCESS',
+                    url: params?.url || '',
+                    data: { url: params?.url || '' }
+                } as unknown as T);
+
+            case 'tabs.dashboard':
+            case 'tab.dashboard':
+                return Promise.resolve({
+                    ok: true,
+                    code: 'SUCCESS',
+                    activeId: 'main',
+                    data: { activeId: 'main' }
+                } as unknown as T);
+
+            case 'tabs.openDevTools':
+            case 'tab.openDevTools':
+                return Promise.resolve({
+                    ok: true,
+                    code: 'SUCCESS',
+                    opened: true,
+                    data: { opened: true }
+                } as unknown as T);
+
+            // ================= 平台认证与任务调度 (Platform / Tasks) Mock =================
+            case 'platform.getStatus':
+                return Promise.resolve({
+                    ok: true,
+                    code: 'SUCCESS',
+                    platform: 'web-mock',
+                    appName: 'Mobile Electron Mock',
+                    version: '2.0.0',
+                    protocolVersion: 1,
+                    shellVersion: 2,
+                    supportedPlatforms: ['douyin', 'weibo', 'bilibili', 'kuaishou', 'xiaohongshu'],
+                    taskPollingSupported: true,
+                    biometricsSupported: true,
+                    storageIsolationSupported: true,
+                    data: {
+                        platform: 'web-mock',
+                        supportedPlatforms: ['douyin', 'weibo', 'bilibili', 'kuaishou', 'xiaohongshu']
+                    }
+                } as unknown as T);
+
+            case 'platform.startTask':
+            case 'platform.startAuth':
+            case 'tasks.execute':
+            case 'task.execute': {
+                const taskId = 'task_mock_' + Date.now();
+                return Promise.resolve({
+                    ok: true,
+                    code: 'SUCCESS',
+                    taskId,
+                    status: 'RUNNING',
+                    platform: params?.platform || 'douyin',
+                    data: { taskId, status: 'RUNNING' }
+                } as unknown as T);
+            }
+
+            case 'platform.pollTask':
+            case 'tasks.query':
+            case 'task.query': {
+                const taskId = params?.taskId || params?.id || 'task_mock_1';
+                return Promise.resolve({
+                    ok: true,
+                    code: 'SUCCESS',
+                    taskId,
+                    status: 'SUCCESS',
+                    progress: 100,
+                    result: { authorized: true, profileId: params?.profileId || 'default' },
+                    data: { taskId, status: 'SUCCESS' }
+                } as unknown as T);
+            }
+
+            case 'platform.cancelTask':
+            case 'platform.cancelAuth':
+            case 'tasks.cancel':
+            case 'task.cancel': {
+                const taskId = params?.taskId || params?.id || 'task_mock_1';
+                return Promise.resolve({
+                    ok: true,
+                    code: 'SUCCESS',
+                    taskId,
+                    status: 'CANCELLED',
+                    data: { taskId, status: 'CANCELLED' }
+                } as unknown as T);
+            }
+
             case 'app.getInfo':
                 return Promise.resolve({
                     appName: 'Mobile Electron Web App (Dev Mode)',
@@ -185,9 +480,7 @@ export class MockEngine {
                 if (typeof window !== 'undefined' && (window as any).__onNativeRpcEvent) {
                     (window as any).__onNativeRpcEvent(JSON.stringify({ event: 'ipc.message', data: eventPayload }));
                 }
-                if (MockEngine.onMockEvent) {
-                    MockEngine.onMockEvent('ipc.message', eventPayload);
-                }
+                MockEngine.emitMockEvent('ipc.message', eventPayload);
                 return Promise.resolve({ success: true, recipientCount: 1 } as unknown as T);
             }
 
@@ -202,9 +495,7 @@ export class MockEngine {
                 if (typeof window !== 'undefined' && (window as any).__onNativeRpcEvent) {
                     (window as any).__onNativeRpcEvent(JSON.stringify({ event: 'ipc.message', data: eventPayload }));
                 }
-                if (MockEngine.onMockEvent) {
-                    MockEngine.onMockEvent('ipc.message', eventPayload);
-                }
+                MockEngine.emitMockEvent('ipc.message', eventPayload);
                 return Promise.resolve({ success: true, targetId: params.targetId } as unknown as T);
             }
 

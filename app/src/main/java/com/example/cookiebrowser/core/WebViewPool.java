@@ -22,6 +22,7 @@ import androidx.webkit.ProfileStore;
 import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
+import com.example.cookiebrowser.bridge.JsBridgeEngine;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -154,10 +155,12 @@ public class WebViewPool {
         this.activeForegroundPageId = pageId;
         HardwareConfig hw = hardwareConfig != null ? hardwareConfig : HardwareConfig.createFlagship();
         final String stealthScript = hw.generateInjectionScript();
+        final String bridgeScript = JsBridgeEngine.generateDesktopBridgeScript();
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             try {
                 WebViewCompat.addDocumentStartJavaScript(mainWebView, stealthScript, Collections.singleton("*"));
+                WebViewCompat.addDocumentStartJavaScript(mainWebView, bridgeScript, Collections.singleton("*"));
                 Log.i(TAG, "Document-start hardware script registered for main page [CPU: " + hw.cpuCores + " cores, GPU: " + hw.glRenderer + "]");
             } catch (Exception e) {
                 Log.w(TAG, "Failed to addDocumentStartJavaScript on main page: " + e.getMessage());
@@ -215,9 +218,11 @@ public class WebViewPool {
 
         // 2. 硬件参数与设备指纹注入：在 DocumentStart 阶段预先注入 Stealth 伪装脚本
         final String stealthScript = hwConfig.generateInjectionScript();
+        final String bridgeScript = JsBridgeEngine.generateDesktopBridgeScript();
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             try {
                 WebViewCompat.addDocumentStartJavaScript(webView, stealthScript, Collections.singleton("*"));
+                WebViewCompat.addDocumentStartJavaScript(webView, bridgeScript, Collections.singleton("*"));
                 Log.i(TAG, "Document-start hardware script registered for [" + pageId + "] (CPU: "
                         + hwConfig.cpuCores + " cores, RAM: " + hwConfig.deviceMemory + "GB, GPU: " + hwConfig.glRenderer + ")");
             } catch (Exception e) {
@@ -260,6 +265,7 @@ public class WebViewPool {
                 super.onPageStarted(view, url, favicon);
                 // 二级兜底注入，确保在任何老旧系统 WebView 上亦能绝对执行
                 view.evaluateJavascript(stealthScript, null);
+                view.evaluateJavascript(bridgeScript, null);
             }
 
             @Override
@@ -305,12 +311,15 @@ public class WebViewPool {
     public void applyHardwareConfig(WebView targetWebView, HardwareConfig hwConfig) {
         if (targetWebView == null || hwConfig == null) return;
         final String stealthScript = hwConfig.generateInjectionScript();
+        final String bridgeScript = JsBridgeEngine.generateDesktopBridgeScript();
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             try {
                 WebViewCompat.addDocumentStartJavaScript(targetWebView, stealthScript, Collections.singleton("*"));
+                WebViewCompat.addDocumentStartJavaScript(targetWebView, bridgeScript, Collections.singleton("*"));
             } catch (Exception ignored) {}
         }
         targetWebView.evaluateJavascript(stealthScript, null);
+        targetWebView.evaluateJavascript(bridgeScript, null);
     }
 
     /**

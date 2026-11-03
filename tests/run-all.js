@@ -4,6 +4,9 @@ const testJsonRpcProtocol = require('./rpc-protocol.test');
 const testSdkModules = require('./sdk-modules.test');
 const testDiffAlgorithm = require('./diff-algorithm.test');
 const testDomainWhitelist = require('./domain-whitelist.test');
+const testDesktopBridge = require('./desktop-bridge.test');
+const testEncryptedLaunch = require('./encrypted-launch.test');
+const testTabsAndPlatform = require('./tabs-and-platform.test');
 
 async function runAllTests() {
   console.log('\n======================================================');
@@ -12,22 +15,34 @@ async function runAllTests() {
 
   const startTime = Date.now();
   let passCount = 0;
-  let totalCount = 4;
+  let totalCount = 7;
 
   try {
     // 1. JSON-RPC 协议测试
     testJsonRpcProtocol();
     passCount++;
 
-    // 2. SDK 模块与 Mock 仿真测试
+    // 2. 双端兼容桥接注入层 (window.desktopBridge) 与 SaaS 握手测试
+    await testDesktopBridge();
+    passCount++;
+
+    // 3. 加密启动链路 (desktop-launch-v1) 与会话凭据加密捕获测试
+    await testEncryptedLaunch();
+    passCount++;
+
+    // 4. 多标签/页面池管理与 platform-runtime-v3 任务调度契约测试
+    await testTabsAndPlatform();
+    passCount++;
+
+    // 3. SDK 模块与 Mock 仿真测试
     await testSdkModules();
     passCount++;
 
-    // 3. 增量差分热更算法测试
+    // 4. 增量差分热更算法测试
     testDiffAlgorithm();
     passCount++;
 
-    // 4. 安全沙箱白名单规则测试
+    // 5. 安全沙箱白名单规则测试
     testDomainWhitelist();
     passCount++;
 

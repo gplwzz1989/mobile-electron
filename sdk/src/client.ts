@@ -183,12 +183,12 @@ export class MobileElectronClient {
     constructor() {
         this.platform = this.detectPlatform();
         this.initBridgeListener();
-        MockEngine.onMockEvent = (eventName: string, data: any) => {
+        MockEngine.addMockEventListener((eventName: string, data: any) => {
             const listeners = this.eventListeners.get(eventName);
             if (listeners) {
                 listeners.forEach(fn => fn(data));
             }
-        };
+        });
     }
 
     public get currentPlatform(): Platform {
@@ -209,7 +209,11 @@ export class MobileElectronClient {
     private initBridgeListener(): void {
         if (typeof window === 'undefined') return;
 
+        const prevResponse = (window as any).__onNativeRpcResponse;
         (window as any).__onNativeRpcResponse = (responseJson: string) => {
+            if (typeof prevResponse === 'function') {
+                try { prevResponse(responseJson); } catch (e) {}
+            }
             try {
                 const response: RpcResponseEnvelope = typeof responseJson === 'string'
                     ? JSON.parse(responseJson)
@@ -230,7 +234,11 @@ export class MobileElectronClient {
             }
         };
 
+        const prevEvent = (window as any).__onNativeRpcEvent;
         (window as any).__onNativeRpcEvent = (eventJson: string) => {
+            if (typeof prevEvent === 'function') {
+                try { prevEvent(eventJson); } catch (e) {}
+            }
             try {
                 const event: RpcEventEnvelope = typeof eventJson === 'string'
                     ? JSON.parse(eventJson)
