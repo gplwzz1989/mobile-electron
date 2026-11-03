@@ -101,11 +101,14 @@ function loadBuildConfig(customConfigPath) {
   return JSON.parse(raw);
 }
 
-function ensureCleanDir(targetDir) {
+function ensureCleanDir(targetDir, preserveApk = false) {
   if (fs.existsSync(targetDir)) {
-    // 递归清空目标目录文件
+    // 递归清空目标目录文件 (保留已生成的 APK 文件，防止测试或配置更新误删)
     const entries = fs.readdirSync(targetDir);
     for (const entry of entries) {
+      if (preserveApk && entry.endsWith('.apk')) {
+        continue;
+      }
       const curPath = path.join(targetDir, entry);
       fs.rmSync(curPath, { recursive: true, force: true });
     }
@@ -188,7 +191,7 @@ async function packageMobile(cliOptions = {}) {
 
   // 1. 初始化并清空专属环境产物目录
   console.log(`🧹 [1/4] 清理并准备独立产物目录: ${path.relative(ROOT_DIR, outputDir)}...`);
-  ensureCleanDir(outputDir);
+  ensureCleanDir(outputDir, options.skipApk);
 
   // 2. 注入对应环境的应用配置与 URL 白名单
   console.log('⚙️  [2/4] 写入多端原生环境配置 (app-config.json)...');
@@ -245,6 +248,9 @@ async function packageMobile(cliOptions = {}) {
     }
   } else {
     console.log('⏩ [4/4] 跳过原生 APK 构建 (--skip-apk)');
+    if (fs.existsSync(apkFinalPath)) {
+      apkSize = fs.statSync(apkFinalPath).size;
+    }
   }
 
   // 5. 写入该环境构建元数据 build-info.json
