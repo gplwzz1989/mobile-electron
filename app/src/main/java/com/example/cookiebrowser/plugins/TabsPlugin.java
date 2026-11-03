@@ -203,6 +203,10 @@ public class TabsPlugin implements IBridgePlugin {
 
                         // 普通标签创建
                         WebViewPool.ManagedPage newPage = webViewPool.createHeadlessPage("", profile, hwConfig, url);
+                        newPage.platform = params.optString("platform", "");
+                        newPage.accountName = params.optString("accountName", "");
+                        newPage.customName = params.optString("name", params.optString("title", ""));
+                        newPage.title = WebViewPool.formatTabTitle(newPage.platform, newPage.accountName, newPage.customName, "新标签页");
                         if (!isHeadless) {
                             if (mainActivity != null) {
                                 mainActivity.openSubTab(newPage.pageId);

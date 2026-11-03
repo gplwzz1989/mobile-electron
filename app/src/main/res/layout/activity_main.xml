@@ -267,215 +267,142 @@
             </LinearLayout>
         </ScrollView>
 
-        <!-- [Tab 2: 标签管理器容器] 本地账号与授权多页面列表 -->
-        <ScrollView
-            android:id="@+id/layout_tabs_manager_container"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="#F8FAFC"
-            android:fillViewport="true"
-            android:visibility="gone">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <!-- 顶部标题与统计行 -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical">
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="本地授权与账号标签"
-                            android:textColor="@color/text_main"
-                            android:textSize="18sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/tv_tabs_manager_stats"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="共 0 个打开的授权页面"
-                            android:textColor="@color/text_sub"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-
-                    <!-- 一键清空所有标签 -->
-                    <TextView
-                        android:id="@+id/btn_clear_all_tabs"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:background="?android:attr/selectableItemBackground"
-                        android:padding="8dp"
-                        android:text="关闭所有"
-                        android:textColor="#EF4444"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <!-- 动态卡片容器 -->
-                <LinearLayout
-                    android:id="@+id/layout_tab_cards"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:orientation="vertical" />
-
-                <!-- 空状态提示 -->
-                <LinearLayout
-                    android:id="@+id/layout_empty_tabs"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:gravity="center"
-                    android:paddingTop="60dp"
-                    android:paddingBottom="60dp"
-                    android:visibility="visible">
-
-                    <ImageView
-                        android:layout_width="56dp"
-                        android:layout_height="56dp"
-                        android:src="@drawable/ic_tab_grid"
-                        android:tint="#CBD5E1"
-                        android:contentDescription="Empty Tabs" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
-                        android:text="暂无打开的授权标签"
-                        android:textColor="@color/text_main"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:gravity="center"
-                        android:text="在首页点击『添加账号』或发起授权任务时\n将在此自动创建并展示授权标签"
-                        android:textColor="@color/text_sub"
-                        android:textSize="12sp"
-                        android:lineSpacingExtra="3dp" />
-
-                    <Button
-                        android:id="@+id/btn_empty_go_home"
-                        android:layout_width="wrap_content"
-                        android:layout_height="38dp"
-                        android:layout_marginTop="20dp"
-                        android:background="@drawable/bg_button_export"
-                        android:paddingStart="24dp"
-                        android:paddingEnd="24dp"
-                        android:text="返回首页"
-                        android:textColor="#FFFFFF"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-            </LinearLayout>
-        </ScrollView>
-
-        <!-- [子标签全屏查看容器] 用户点击卡片进入操作或新标签直接唤起时 -->
+        <!-- [Tab 2: 标签工作台容器] 顶部横向滚动多 Tab 栏 (可左右滑动) + 当前页面 WebView + 刷新按钮 -->
         <LinearLayout
-            android:id="@+id/layout_subtab_viewer_container"
+            android:id="@+id/layout_tabs_workspace_container"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:orientation="vertical"
             android:background="#FFFFFF"
             android:visibility="gone">
 
-            <!-- 子标签顶部导航栏 -->
+            <!-- 顶部多 Tab 导航条 (带刷新按钮与横向平滑滚动) -->
             <LinearLayout
+                android:id="@+id/layout_tab_bar_strip"
                 android:layout_width="match_parent"
-                android:layout_height="48dp"
+                android:layout_height="44dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
-                android:background="#FFFFFF"
+                android:background="#F1F5F9"
                 android:elevation="2dp">
 
-                <!-- 返回标签列表 -->
-                <ImageView
-                    android:id="@+id/btn_subtab_back"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
-                    android:padding="8dp"
-                    android:src="@drawable/ic_arrow_back"
-                    android:background="?android:attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Back to Tabs" />
-
-                <!-- 标题与网址 -->
-                <LinearLayout
+                <!-- 横向可滑动 Tab 栏 -->
+                <HorizontalScrollView
+                    android:id="@+id/scroll_tabs_bar"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:layout_marginStart="4dp"
-                    android:layout_marginEnd="8dp"
-                    android:orientation="vertical">
+                    android:scrollbars="none"
+                    android:fillViewport="true">
+
+                    <LinearLayout
+                        android:id="@+id/layout_tabs_items"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp" />
+                </HorizontalScrollView>
+
+                <!-- 右侧快捷操作：刷新当前 Tab 按钮 + 关闭全部 -->
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="2dp"
+                    android:paddingEnd="8dp"
+                    android:background="#F1F5F9">
+
+                    <!-- 刷新按钮 (用户需求 2) -->
+                    <ImageView
+                        android:id="@+id/btn_workspace_tab_refresh"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:padding="7dp"
+                        android:src="@drawable/ic_refresh"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="刷新当前标签页面" />
+
+                    <!-- 关闭全部标签按钮 -->
+                    <ImageView
+                        android:id="@+id/btn_workspace_tabs_clear_all"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:padding="7dp"
+                        android:src="@drawable/ic_close"
+                        android:tint="#94A3B8"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="关闭全部标签" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 中间内容区：包含 WebView 挂载区与空状态区 -->
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:background="#FFFFFF">
+
+                <!-- 真实子 WebView 挂载区 -->
+                <FrameLayout
+                    android:id="@+id/container_active_tab_webview"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="#FFFFFF" />
+
+                <!-- 空状态提示 (当所有 Tab 都关闭时展示) -->
+                <LinearLayout
+                    android:id="@+id/layout_workspace_empty_tabs"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:padding="32dp"
+                    android:background="#F8FAFC"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:layout_width="64dp"
+                        android:layout_height="64dp"
+                        android:src="@drawable/ic_tab_grid"
+                        android:tint="#CBD5E1"
+                        android:contentDescription="暂无标签" />
 
                     <TextView
-                        android:id="@+id/tv_subtab_title"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="账号授权登录"
+                        android:layout_marginTop="16dp"
+                        android:text="暂无打开的账号/授权标签"
                         android:textColor="@color/text_main"
-                        android:textSize="14sp"
+                        android:textSize="16sp"
                         android:textStyle="bold" />
 
                     <TextView
-                        android:id="@+id/tv_subtab_url"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="https://..."
+                        android:layout_marginTop="8dp"
+                        android:gravity="center"
+                        android:text="在首页点击『添加账号』或打开已有账号时\n将自动在此处创建并切换多工作台标签"
                         android:textColor="@color/text_sub"
-                        android:textSize="10sp" />
+                        android:textSize="13sp"
+                        android:lineSpacingExtra="3dp" />
+
+                    <Button
+                        android:id="@+id/btn_workspace_go_home"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="24dp"
+                        android:background="@drawable/bg_button_export"
+                        android:paddingStart="24dp"
+                        android:paddingEnd="24dp"
+                        android:text="返回首页"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
                 </LinearLayout>
-
-                <!-- 刷新 -->
-                <ImageView
-                    android:id="@+id/btn_subtab_refresh"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:padding="8dp"
-                    android:src="@drawable/ic_refresh"
-                    android:background="?android:attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Refresh Subtab" />
-
-                <!-- 关闭该标签 -->
-                <ImageView
-                    android:id="@+id/btn_subtab_close"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:layout_marginStart="4dp"
-                    android:padding="8dp"
-                    android:src="@drawable/ic_close"
-                    android:background="?android:attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Close Subtab" />
-            </LinearLayout>
-
-            <!-- 子标签 WebView 挂载区 -->
-            <FrameLayout
-                android:id="@+id/container_subtab_webview"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
+            </FrameLayout>
         </LinearLayout>
 
     </FrameLayout>

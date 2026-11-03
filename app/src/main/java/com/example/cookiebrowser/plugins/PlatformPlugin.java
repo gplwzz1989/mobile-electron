@@ -123,6 +123,8 @@ public class PlatformPlugin implements IBridgePlugin {
                     platformName = "douyin";
                 }
 
+                String accountName = params.optString("accountName", taskObj != null ? taskObj.optString("accountName", taskObj.optString("username", "")) : "");
+                String taskName = params.optString("name", taskObj != null ? taskObj.optString("name", taskObj.optString("title", "")) : "");
                 String taskAction = params.optString("action", params.optString("type", "auth"));
                 if (taskObj != null && taskObj.has("mode")) {
                     taskAction = taskObj.optString("mode", taskAction);
@@ -173,10 +175,17 @@ public class PlatformPlugin implements IBridgePlugin {
                 final String finalTargetUrl = targetUrl;
                 final String finalTaskId = taskId;
                 final String finalProfileId = profileId;
+                final String finalPlatformName = platformName;
+                final String finalAccountName = accountName;
+                final String finalTaskName = taskName;
                 mainHandler.post(() -> {
                     try {
                         if (webViewPool != null) {
                             WebViewPool.ManagedPage page = webViewPool.createHeadlessPage(finalTaskId, finalProfileId, null, finalTargetUrl);
+                            page.platform = finalPlatformName;
+                            page.accountName = finalAccountName;
+                            page.customName = finalTaskName;
+                            page.title = WebViewPool.formatTabTitle(finalPlatformName, finalAccountName, finalTaskName, "授权登录");
                             if (mainActivity != null) {
                                 mainActivity.openSubTab(page.pageId);
                             } else {

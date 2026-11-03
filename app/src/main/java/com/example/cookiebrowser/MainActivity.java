@@ -4,6 +4,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.Typeface;
 import android.view.MotionEvent;
 import android.widget.ScrollView;
+import android.widget.HorizontalScrollView;
 
 
 import android.app.Dialog;
@@ -112,20 +113,15 @@ public class MainActivity extends AppCompatActivity {
     private ScrollView layoutCloudAuthContainer;
     private Button btnCloudCheckStatus;
 
-    private ScrollView layoutTabsManagerContainer;
-    private TextView tvTabsManagerStats;
-    private TextView btnClearAllTabs;
-    private LinearLayout layoutTabCards;
-    private LinearLayout layoutEmptyTabs;
-    private Button btnEmptyGoHome;
-
-    private LinearLayout layoutSubtabViewerContainer;
-    private ImageView btnSubtabBack;
-    private TextView tvSubtabTitle;
-    private TextView tvSubtabUrl;
-    private ImageView btnSubtabRefresh;
-    private ImageView btnSubtabClose;
-    private FrameLayout containerSubtabWebview;
+        // 标签工作台 (多 Tab 左右滑动 + 对应页面 + 刷新)
+    private LinearLayout layoutTabsWorkspaceContainer;
+    private HorizontalScrollView scrollTabsBar;
+    private LinearLayout layoutTabsItems;
+    private ImageView btnWorkspaceTabRefresh;
+    private ImageView btnWorkspaceTabsClearAll;
+    private FrameLayout containerActiveTabWebview;
+    private LinearLayout layoutWorkspaceEmptyTabs;
+    private Button btnWorkspaceGoHome;
 
     private LinearLayout layoutBottomBar;
     private LinearLayout btnTabHome;
@@ -228,20 +224,14 @@ public class MainActivity extends AppCompatActivity {
         layoutCloudAuthContainer = findViewById(R.id.layout_cloud_auth_container);
         btnCloudCheckStatus = findViewById(R.id.btn_cloud_check_status);
 
-        layoutTabsManagerContainer = findViewById(R.id.layout_tabs_manager_container);
-        tvTabsManagerStats = findViewById(R.id.tv_tabs_manager_stats);
-        btnClearAllTabs = findViewById(R.id.btn_clear_all_tabs);
-        layoutTabCards = findViewById(R.id.layout_tab_cards);
-        layoutEmptyTabs = findViewById(R.id.layout_empty_tabs);
-        btnEmptyGoHome = findViewById(R.id.btn_empty_go_home);
-
-        layoutSubtabViewerContainer = findViewById(R.id.layout_subtab_viewer_container);
-        btnSubtabBack = findViewById(R.id.btn_subtab_back);
-        tvSubtabTitle = findViewById(R.id.tv_subtab_title);
-        tvSubtabUrl = findViewById(R.id.tv_subtab_url);
-        btnSubtabRefresh = findViewById(R.id.btn_subtab_refresh);
-        btnSubtabClose = findViewById(R.id.btn_subtab_close);
-        containerSubtabWebview = findViewById(R.id.container_subtab_webview);
+                layoutTabsWorkspaceContainer = findViewById(R.id.layout_tabs_workspace_container);
+        scrollTabsBar = findViewById(R.id.scroll_tabs_bar);
+        layoutTabsItems = findViewById(R.id.layout_tabs_items);
+        btnWorkspaceTabRefresh = findViewById(R.id.btn_workspace_tab_refresh);
+        btnWorkspaceTabsClearAll = findViewById(R.id.btn_workspace_tabs_clear_all);
+        containerActiveTabWebview = findViewById(R.id.container_active_tab_webview);
+        layoutWorkspaceEmptyTabs = findViewById(R.id.layout_workspace_empty_tabs);
+        btnWorkspaceGoHome = findViewById(R.id.btn_workspace_go_home);
 
         layoutBottomBar = findViewById(R.id.layout_bottom_bar);
         btnTabHome = findViewById(R.id.btn_tab_home);
@@ -573,37 +563,28 @@ public class MainActivity extends AppCompatActivity {
             Toast.makeText(MainActivity.this, "云端协同通道状态：就绪\n等待 SaaS 云端调度服务分配任务", Toast.LENGTH_LONG).show();
         });
 
-        // 标签管理页操作
-        btnClearAllTabs.setOnClickListener(v -> clearAllSubTabs());
-        btnEmptyGoHome.setOnClickListener(v -> switchBottomTab(0));
-
-        // 子标签查看器操作
-        btnSubtabBack.setOnClickListener(v -> switchBottomTab(2));
-        btnSubtabRefresh.setOnClickListener(v -> {
-            if (activeSubTabId != null) {
-                WebViewPool.ManagedPage p = webViewPool.getPage(activeSubTabId);
-                if (p != null && p.webView != null) p.webView.reload();
-            }
-        });
-        btnSubtabClose.setOnClickListener(v -> {
-            if (activeSubTabId != null) {
-                closeSubTab(activeSubTabId);
-            }
-        });
+                // 标签工作台操作 (刷新与清空)
+        btnWorkspaceTabRefresh.setOnClickListener(v -> refreshActiveWorkspaceTab());
+        btnWorkspaceTabsClearAll.setOnClickListener(v -> clearAllSubTabs());
+        btnWorkspaceGoHome.setOnClickListener(v -> switchBottomTab(0));
     }
 
     // ==========================================
     // 底部三大导航与子标签管理实现
     // ==========================================
 
-    public void switchBottomTab(int index) {
+        public void switchBottomTab(int index) {
         currentBottomTabIndex = index;
         runOnUiThread(() -> {
+            // 0: 首页 (SaaS 页面), 1: 云授权, 2: 标签工作台
             layoutHomeContainer.setVisibility(index == 0 ? View.VISIBLE : View.GONE);
             layoutCloudAuthContainer.setVisibility(index == 1 ? View.VISIBLE : View.GONE);
-            layoutTabsManagerContainer.setVisibility(index == 2 ? View.VISIBLE : View.GONE);
-            layoutSubtabViewerContainer.setVisibility(View.GONE);
-            layoutTopBar.setVisibility(View.VISIBLE);
+            if (layoutTabsWorkspaceContainer != null) {
+                layoutTabsWorkspaceContainer.setVisibility(index == 2 ? View.VISIBLE : View.GONE);
+            }
+
+            // 首页和云授权保留顶部通用栏；标签工作台拥有横向 Tab 栏与刷新工具，隐藏首页顶部栏
+            layoutTopBar.setVisibility(index == 2 ? View.GONE : View.VISIBLE);
 
             if (index == 0 && webView != null) {
                 webView.onResume();
@@ -625,7 +606,7 @@ public class MainActivity extends AppCompatActivity {
             tvTabTabs.setTypeface(null, index == 2 ? Typeface.BOLD : Typeface.NORMAL);
 
             if (index == 2) {
-                renderTabsManagerCards();
+                renderWorkspaceTabs();
             }
         });
     }
@@ -644,86 +625,173 @@ public class MainActivity extends AppCompatActivity {
             }
 
             this.activeSubTabId = pageId;
-
-            ViewParent parent = page.webView.getParent();
-            if (parent instanceof ViewGroup) {
-                ((ViewGroup) parent).removeView(page.webView);
-            }
-
-            containerSubtabWebview.removeAllViews();
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-            page.webView.setLayoutParams(lp);
-            page.webView.setVisibility(View.VISIBLE);
-            containerSubtabWebview.addView(page.webView);
-            page.webView.onResume();
-
-            updateSubTabHeader(pageId);
-
-            layoutHomeContainer.setVisibility(View.GONE);
-            layoutCloudAuthContainer.setVisibility(View.GONE);
-            layoutTabsManagerContainer.setVisibility(View.GONE);
-            layoutSubtabViewerContainer.setVisibility(View.VISIBLE);
-            layoutTopBar.setVisibility(View.GONE);
-
-            int activeColor = Color.parseColor("#4F46E5");
-            int inactiveColor = Color.parseColor("#64748B");
-
-            ivTabHome.setColorFilter(inactiveColor);
-            tvTabHome.setTextColor(inactiveColor);
-            tvTabHome.setTypeface(null, Typeface.NORMAL);
-
-            ivTabCloud.setColorFilter(inactiveColor);
-            tvTabCloud.setTextColor(inactiveColor);
-            tvTabCloud.setTypeface(null, Typeface.NORMAL);
-
-            ivTabTabs.setColorFilter(activeColor);
-            tvTabTabs.setTextColor(activeColor);
-            tvTabTabs.setTypeface(null, Typeface.BOLD);
-
+            mountActiveTabWebView(page);
+            switchBottomTab(2);
+            renderWorkspaceTabs();
             updateTabsBadge();
         });
     }
 
-    private void updateSubTabHeader(String pageId) {
-        WebViewPool.ManagedPage page = webViewPool.getPage(pageId);
-        if (page == null) return;
-        String title = page.title;
-        if (TextUtils.isEmpty(title) && page.webView != null) {
-            title = page.webView.getTitle();
-        }
-        if (TextUtils.isEmpty(title)) {
-            title = "账号授权登录";
-        }
-        tvSubtabTitle.setText(title);
+    private void mountActiveTabWebView(WebViewPool.ManagedPage page) {
+        if (containerActiveTabWebview == null || page == null || page.webView == null) return;
 
-        String url = page.url;
-        if (TextUtils.isEmpty(url) && page.webView != null) {
-            url = page.webView.getUrl();
+        ViewParent parent = page.webView.getParent();
+        if (parent instanceof ViewGroup) {
+            ((ViewGroup) parent).removeView(page.webView);
         }
-        if (TextUtils.isEmpty(url)) {
-            url = "about:blank";
+
+        containerActiveTabWebview.removeAllViews();
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        page.webView.setLayoutParams(lp);
+        page.webView.setVisibility(View.VISIBLE);
+        containerActiveTabWebview.addView(page.webView);
+        page.webView.onResume();
+
+        if (layoutWorkspaceEmptyTabs != null) {
+            layoutWorkspaceEmptyTabs.setVisibility(View.GONE);
         }
-        tvSubtabUrl.setText(url);
+    }
+
+    public void renderWorkspaceTabs() {
+        runOnUiThread(() -> {
+            if (layoutTabsItems == null) return;
+            layoutTabsItems.removeAllViews();
+
+            List<WebViewPool.ManagedPage> all = webViewPool.getAllPages();
+            List<WebViewPool.ManagedPage> subPages = new ArrayList<>();
+            for (WebViewPool.ManagedPage p : all) {
+                if (!"main".equals(p.pageId)) {
+                    subPages.add(p);
+                }
+            }
+
+            if (subPages.isEmpty()) {
+                activeSubTabId = null;
+                if (containerActiveTabWebview != null) {
+                    containerActiveTabWebview.removeAllViews();
+                }
+                if (layoutWorkspaceEmptyTabs != null) {
+                    layoutWorkspaceEmptyTabs.setVisibility(View.VISIBLE);
+                }
+                return;
+            }
+
+            if (layoutWorkspaceEmptyTabs != null) {
+                layoutWorkspaceEmptyTabs.setVisibility(View.GONE);
+            }
+
+            if (activeSubTabId == null || webViewPool.getPage(activeSubTabId) == null) {
+                activeSubTabId = subPages.get(subPages.size() - 1).pageId;
+                mountActiveTabWebView(webViewPool.getPage(activeSubTabId));
+            }
+
+            View selectedTabView = null;
+
+            for (WebViewPool.ManagedPage p : subPages) {
+                boolean isActive = p.pageId.equals(activeSubTabId);
+                String displayTitle = p.getDisplayTitle();
+
+                LinearLayout tabView = new LinearLayout(this);
+                tabView.setOrientation(LinearLayout.HORIZONTAL);
+                tabView.setGravity(Gravity.CENTER_VERTICAL);
+                tabView.setBackgroundResource(isActive ? R.drawable.bg_tab_item_active : R.drawable.bg_tab_item_inactive);
+
+                LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, dpToPx(32));
+                tabLp.setMargins(dpToPx(4), 0, dpToPx(4), 0);
+                tabView.setLayoutParams(tabLp);
+                tabView.setPadding(dpToPx(10), 0, dpToPx(6), 0);
+
+                TextView tvTitle = new TextView(this);
+                tvTitle.setText(displayTitle);
+                tvTitle.setTextSize(12);
+                tvTitle.setTextColor(isActive ? Color.parseColor("#0F172A") : Color.parseColor("#64748B"));
+                tvTitle.setTypeface(null, isActive ? Typeface.BOLD : Typeface.NORMAL);
+                tvTitle.setSingleLine(true);
+                tvTitle.setMaxWidth(dpToPx(130));
+                tvTitle.setEllipsize(TextUtils.TruncateAt.END);
+                tabView.addView(tvTitle);
+
+                ImageView ivClose = new ImageView(this);
+                ivClose.setImageResource(R.drawable.ic_close);
+                ivClose.setColorFilter(isActive ? Color.parseColor("#64748B") : Color.parseColor("#94A3B8"));
+                int closeSize = dpToPx(20);
+                LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(closeSize, closeSize);
+                closeLp.setMargins(dpToPx(4), 0, 0, 0);
+                ivClose.setLayoutParams(closeLp);
+                ivClose.setPadding(dpToPx(3), dpToPx(3), dpToPx(3), dpToPx(3));
+                ivClose.setBackgroundResource(android.R.drawable.list_selector_background);
+                ivClose.setOnClickListener(v -> closeSubTab(p.pageId));
+                tabView.addView(ivClose);
+
+                tabView.setOnClickListener(v -> {
+                    if (!p.pageId.equals(activeSubTabId)) {
+                        activeSubTabId = p.pageId;
+                        mountActiveTabWebView(p);
+                        renderWorkspaceTabs();
+                    }
+                });
+
+                layoutTabsItems.addView(tabView);
+
+                if (isActive) {
+                    selectedTabView = tabView;
+                }
+            }
+
+            if (selectedTabView != null && scrollTabsBar != null) {
+                final View target = selectedTabView;
+                scrollTabsBar.post(() -> {
+                    int scrollX = target.getLeft() - (scrollTabsBar.getWidth() - target.getWidth()) / 2;
+                    scrollTabsBar.smoothScrollTo(Math.max(0, scrollX), 0);
+                });
+            }
+        });
+    }
+
+    public void refreshActiveWorkspaceTab() {
+        runOnUiThread(() -> {
+            if (activeSubTabId != null) {
+                WebViewPool.ManagedPage p = webViewPool.getPage(activeSubTabId);
+                if (p != null && p.webView != null) {
+                    p.webView.reload();
+                    Toast.makeText(this, "正在刷新: " + p.getDisplayTitle(), Toast.LENGTH_SHORT).show();
+                }
+            } else {
+                Toast.makeText(this, "暂无活动的标签页面", Toast.LENGTH_SHORT).show();
+            }
+        });
     }
 
     public void closeSubTab(String pageId) {
         if (pageId == null || "main".equalsIgnoreCase(pageId)) return;
         runOnUiThread(() -> {
-            if (pageId.equals(activeSubTabId)) {
-                containerSubtabWebview.removeAllViews();
-                activeSubTabId = null;
-            }
+            boolean wasActive = pageId.equals(activeSubTabId);
 
             webViewPool.destroyPage(pageId);
             updateTabsBadge();
 
-            int remaining = getSubTabCount();
-            if (remaining > 0) {
-                switchBottomTab(2);
+            List<WebViewPool.ManagedPage> remaining = new ArrayList<>();
+            for (WebViewPool.ManagedPage p : webViewPool.getAllPages()) {
+                if (!"main".equals(p.pageId)) remaining.add(p);
+            }
+
+            if (remaining.isEmpty()) {
+                activeSubTabId = null;
+                if (containerActiveTabWebview != null) {
+                    containerActiveTabWebview.removeAllViews();
+                }
+                if (layoutWorkspaceEmptyTabs != null) {
+                    layoutWorkspaceEmptyTabs.setVisibility(View.VISIBLE);
+                }
+                renderWorkspaceTabs();
             } else {
-                switchBottomTab(0);
-                Toast.makeText(MainActivity.this, "已关闭标签，已回到首页", Toast.LENGTH_SHORT).show();
+                if (wasActive) {
+                    activeSubTabId = remaining.get(remaining.size() - 1).pageId;
+                    mountActiveTabWebView(webViewPool.getPage(activeSubTabId));
+                }
+                renderWorkspaceTabs();
             }
         });
     }
@@ -731,7 +799,7 @@ public class MainActivity extends AppCompatActivity {
     public void clearAllSubTabs() {
         runOnUiThread(() -> {
             if (activeSubTabId != null) {
-                containerSubtabWebview.removeAllViews();
+                if (containerActiveTabWebview != null) containerActiveTabWebview.removeAllViews();
                 activeSubTabId = null;
             }
 
@@ -743,8 +811,8 @@ public class MainActivity extends AppCompatActivity {
             }
 
             updateTabsBadge();
-            renderTabsManagerCards();
-            Toast.makeText(MainActivity.this, "已关闭所有授权标签", Toast.LENGTH_SHORT).show();
+            renderWorkspaceTabs();
+            Toast.makeText(MainActivity.this, "已关闭所有标签页面", Toast.LENGTH_SHORT).show();
         });
     }
 
@@ -773,144 +841,8 @@ public class MainActivity extends AppCompatActivity {
     public void notifyTabsChanged() {
         runOnUiThread(() -> {
             updateTabsBadge();
-            if (currentBottomTabIndex == 2 && layoutTabsManagerContainer != null && layoutTabsManagerContainer.getVisibility() == View.VISIBLE) {
-                renderTabsManagerCards();
-            }
-            if (activeSubTabId != null) {
-                updateSubTabHeader(activeSubTabId);
-            }
-        });
-    }
-
-    public void renderTabsManagerCards() {
-        runOnUiThread(() -> {
-            if (layoutTabCards == null) return;
-            layoutTabCards.removeAllViews();
-            List<WebViewPool.ManagedPage> all = webViewPool.getAllPages();
-            List<WebViewPool.ManagedPage> subPages = new ArrayList<>();
-            for (WebViewPool.ManagedPage p : all) {
-                if (!"main".equals(p.pageId)) {
-                    subPages.add(p);
-                }
-            }
-
-            tvTabsManagerStats.setText("共 " + subPages.size() + " 个活动授权标签");
-
-            if (subPages.isEmpty()) {
-                layoutEmptyTabs.setVisibility(View.VISIBLE);
-                layoutTabCards.setVisibility(View.GONE);
-                return;
-            }
-
-            layoutEmptyTabs.setVisibility(View.GONE);
-            layoutTabCards.setVisibility(View.VISIBLE);
-
-            for (WebViewPool.ManagedPage p : subPages) {
-                boolean isViewing = p.pageId.equals(activeSubTabId) && layoutSubtabViewerContainer.getVisibility() == View.VISIBLE;
-                String title = !TextUtils.isEmpty(p.title) ? p.title : (p.webView != null && p.webView.getTitle() != null ? p.webView.getTitle() : "账号授权");
-                String url = !TextUtils.isEmpty(p.url) ? p.url : (p.webView != null && p.webView.getUrl() != null ? p.webView.getUrl() : "about:blank");
-                boolean isDefaultProfile = "default".equalsIgnoreCase(p.profileName);
-
-                LinearLayout card = new LinearLayout(this);
-                card.setOrientation(LinearLayout.VERTICAL);
-                card.setBackgroundResource(R.drawable.bg_card_tab);
-                card.setPadding(dpToPx(16), dpToPx(14), dpToPx(16), dpToPx(14));
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                    card.setElevation(dpToPx(2));
-                }
-                LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                cardLp.setMargins(0, 0, 0, dpToPx(12));
-                card.setLayoutParams(cardLp);
-                card.setOnClickListener(v -> openSubTab(p.pageId));
-
-                // 1. 卡片标题与状态行
-                LinearLayout rowTop = new LinearLayout(this);
-                rowTop.setOrientation(LinearLayout.HORIZONTAL);
-                rowTop.setGravity(Gravity.CENTER_VERTICAL);
-
-                TextView tvTitle = new TextView(this);
-                tvTitle.setText(title);
-                tvTitle.setTextSize(15);
-                tvTitle.setTextColor(Color.parseColor("#0F172A"));
-                tvTitle.setTypeface(null, Typeface.BOLD);
-                tvTitle.setSingleLine(true);
-                tvTitle.setEllipsize(TextUtils.TruncateAt.END);
-                LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                rowTop.addView(tvTitle, tLp);
-
-                TextView tvStatus = new TextView(this);
-                if (isViewing) {
-                    tvStatus.setText("● 查看中");
-                    tvStatus.setTextColor(Color.parseColor("#10B981"));
-                    tvStatus.setBackgroundColor(Color.parseColor("#ECFDF5"));
-                } else {
-                    tvStatus.setText("● 后台运行中");
-                    tvStatus.setTextColor(Color.parseColor("#6366F1"));
-                    tvStatus.setBackgroundColor(Color.parseColor("#EEF2FF"));
-                }
-                tvStatus.setTextSize(11);
-                tvStatus.setPadding(dpToPx(8), dpToPx(3), dpToPx(8), dpToPx(3));
-                rowTop.addView(tvStatus);
-                card.addView(rowTop);
-
-                // 2. URL
-                TextView tvUrl = new TextView(this);
-                tvUrl.setText(url);
-                tvUrl.setTextSize(11);
-                tvUrl.setTextColor(Color.parseColor("#94A3B8"));
-                tvUrl.setSingleLine(true);
-                tvUrl.setEllipsize(TextUtils.TruncateAt.END);
-                tvUrl.setPadding(0, dpToPx(4), 0, dpToPx(6));
-                card.addView(tvUrl);
-
-                // 3. Profile 隔离分区说明
-                TextView tvProfile = new TextView(this);
-                if (isDefaultProfile) {
-                    tvProfile.setText("📦 隔离分区: default (标准会话)");
-                } else {
-                    tvProfile.setText("🔒 独立 Profile 沙箱: " + p.profileName + " (物理隔离)");
-                }
-                tvProfile.setTextSize(11);
-                tvProfile.setTextColor(Color.parseColor("#64748B"));
-                card.addView(tvProfile);
-
-                // 分割线
-                View divider = new View(this);
-                divider.setBackgroundColor(Color.parseColor("#F1F5F9"));
-                LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpToPx(1));
-                dLp.setMargins(0, dpToPx(10), 0, dpToPx(10));
-                card.addView(divider, dLp);
-
-                // 4. 操作按钮行
-                LinearLayout rowActions = new LinearLayout(this);
-                rowActions.setOrientation(LinearLayout.HORIZONTAL);
-                rowActions.setGravity(Gravity.CENTER_VERTICAL);
-
-                Button btnEnter = new Button(this);
-                btnEnter.setText("进入页面");
-                btnEnter.setTextSize(12);
-                btnEnter.setTextColor(Color.WHITE);
-                btnEnter.setBackgroundResource(R.drawable.bg_button_export);
-                LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(dpToPx(96), dpToPx(36));
-                btnEnter.setLayoutParams(bLp);
-                btnEnter.setOnClickListener(v -> openSubTab(p.pageId));
-                rowActions.addView(btnEnter);
-
-                View sp = new View(this);
-                rowActions.addView(sp, new LinearLayout.LayoutParams(0, 1, 1f));
-
-                TextView btnClose = new TextView(this);
-                btnClose.setText("关闭标签");
-                btnClose.setTextSize(12);
-                btnClose.setTextColor(Color.parseColor("#EF4444"));
-                btnClose.setPadding(dpToPx(12), dpToPx(8), dpToPx(12), dpToPx(8));
-                btnClose.setBackgroundResource(R.drawable.bg_button_action);
-                btnClose.setOnClickListener(v -> closeSubTab(p.pageId));
-                rowActions.addView(btnClose);
-
-                card.addView(rowActions);
-                layoutTabCards.addView(card);
+            if (currentBottomTabIndex == 2) {
+                renderWorkspaceTabs();
             }
         });
     }
@@ -2283,15 +2215,13 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public void onBackPressed() {
-        if (layoutSubtabViewerContainer != null && layoutSubtabViewerContainer.getVisibility() == View.VISIBLE) {
-            if (activeSubTabId != null) {
-                WebViewPool.ManagedPage p = webViewPool.getPage(activeSubTabId);
-                if (p != null && p.webView != null && p.webView.canGoBack()) {
-                    p.webView.goBack();
-                    return;
-                }
+                if (currentBottomTabIndex == 2 && activeSubTabId != null) {
+            WebViewPool.ManagedPage p = webViewPool.getPage(activeSubTabId);
+            if (p != null && p.webView != null && p.webView.canGoBack()) {
+                p.webView.goBack();
+                return;
             }
-            switchBottomTab(2);
+            switchBottomTab(0);
             return;
         }
 

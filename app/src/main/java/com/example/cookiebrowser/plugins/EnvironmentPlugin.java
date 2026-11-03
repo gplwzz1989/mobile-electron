@@ -119,6 +119,10 @@ public class EnvironmentPlugin implements IBridgePlugin {
                         try {
                             String profileName = "profile_" + resourceId;
                             WebViewPool.ManagedPage page = webViewPool.createHeadlessPage(customUA, profileName, hwConfig, targetUrl);
+                            page.platform = profile.optString("platform", envelope.optString("platform", ""));
+                            page.accountName = profile.optString("accountName", profile.optString("username", envelope.optString("accountName", "")));
+                            page.customName = profile.optString("name", envelope.optString("name", ""));
+                            page.title = WebViewPool.formatTabTitle(page.platform, page.accountName, page.customName, "账号环境");
 
                             // 4. 恢复并写入账号隔离 Cookie (若有)
                             JSONArray cookies = profile.optJSONArray("cookies");
@@ -147,7 +151,12 @@ public class EnvironmentPlugin implements IBridgePlugin {
                             }
 
                             // 5. 自动切到前台展示该环境页面
-                            webViewPool.switchToForeground(page.pageId);
+                            MainActivity act = activityRef.get();
+                            if (act != null) {
+                                act.openSubTab(page.pageId);
+                            } else {
+                                webViewPool.switchToForeground(page.pageId);
+                            }
 
                             JSONObject res = new JSONObject();
                             res.put("ok", true);

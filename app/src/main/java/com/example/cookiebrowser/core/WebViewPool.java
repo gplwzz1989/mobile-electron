@@ -8,6 +8,7 @@ import android.webkit.WebChromeClient;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.TextUtils;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
@@ -73,6 +74,13 @@ public class WebViewPool {
         public final long createdAt;
         public String title = "新标签页";
         public String url = "";
+        public String platform = "";
+        public String accountName = "";
+        public String customName = "";
+
+        public String getDisplayTitle() {
+            return formatTabTitle(platform, accountName, customName, !TextUtils.isEmpty(title) ? title : (webView != null && webView.getTitle() != null ? webView.getTitle() : ""));
+        }
 
         public ManagedPage(String pageId, WebView webView, boolean isHeadless, boolean isForeground, String profileName, HardwareConfig hardwareConfig) {
             this.pageId = pageId;
@@ -666,6 +674,49 @@ public class WebViewPool {
         if (oldestId != null) {
             destroyPage(oldestId);
         }
+    }
+
+    public static String getPlatformChineseName(String key) {
+        if (key == null || key.trim().isEmpty()) return "";
+        String lower = key.trim().toLowerCase();
+        if (lower.contains("douyin") || lower.contains("tiktok")) return "抖音";
+        if (lower.contains("kuaishou") || lower.contains("kwai")) return "快手";
+        if (lower.contains("xiaohongshu") || lower.contains("xhs") || lower.contains("red")) return "小红书";
+        if (lower.contains("weibo")) return "微博";
+        if (lower.contains("bilibili") || lower.contains("bili")) return "哔哩哔哩";
+        if (lower.contains("channels") || lower.contains("weixin") || lower.contains("wx")) return "视频号";
+        if (lower.contains("baidu")) return "百度";
+        if (lower.contains("doubao")) return "豆包";
+        if (lower.contains("zhihu")) return "知乎";
+        if (lower.contains("taobao") || lower.contains("ali")) return "淘宝";
+        if (lower.contains("jd")) return "京东";
+        if (lower.contains("pdd")) return "拼多多";
+        return key;
+    }
+
+    public static String formatTabTitle(String platform, String accountName, String name, String fallbackTitle) {
+        String pName = getPlatformChineseName(platform);
+        boolean hasAccount = !TextUtils.isEmpty(accountName) && !"null".equalsIgnoreCase(accountName.trim());
+        boolean hasName = !TextUtils.isEmpty(name) && !"null".equalsIgnoreCase(name.trim());
+
+        if (hasAccount) {
+            String acc = accountName.trim();
+            return !TextUtils.isEmpty(pName) ? (pName + " · " + acc) : acc;
+        }
+        if (hasName) {
+            String n = name.trim();
+            if (!TextUtils.isEmpty(pName) && !n.contains(pName)) {
+                return pName + " · " + n;
+            }
+            return n;
+        }
+        if (!TextUtils.isEmpty(pName)) {
+            return pName + " · 授权登录";
+        }
+        if (!TextUtils.isEmpty(fallbackTitle) && !"新标签页".equals(fallbackTitle) && !"about:blank".equals(fallbackTitle)) {
+            return fallbackTitle.trim();
+        }
+        return "新标签页";
     }
 
     public void destroyAll() {
