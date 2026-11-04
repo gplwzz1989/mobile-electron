@@ -48,7 +48,7 @@ public class DouyinQrLoginManager {
 
     // 桌面版 Chrome UA，强制触发创作者中心桌面端扫码登录界面
     private static final String DESKTOP_UA =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
+            WebViewPool.DEFAULT_DESKTOP_USER_AGENT;
 
     // 注入页面实时提取二维码及侦测状态的 JavaScript 脚本
     private static final String QR_DETECTION_SCRIPT =

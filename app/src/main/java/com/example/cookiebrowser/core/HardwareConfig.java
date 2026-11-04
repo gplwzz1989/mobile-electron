@@ -40,6 +40,12 @@ public class HardwareConfig {
     // 7. 音频硬件指纹微扰 (Web Audio API Anti-Fingerprinting)
     public boolean audioNoiseEnabled = true;         // 注入微弱硬件声卡浮点微扰，阻断声卡指纹跨域追踪
 
+    // 8. Canvas 2D 硬件微扰 (Canvas Anti-Fingerprinting)
+    public int canvasNoiseSeed = 4829104;            // 确定性伪随机扰动种子，规避 Canvas 指纹追踪
+
+    // 9. 自定义 User-Agent (默认基座 Chrome 138，可动态配置并自动识别多版本)
+    public String userAgent = null;
+
     public HardwareConfig() {
     }
 
@@ -133,8 +139,8 @@ public class HardwareConfig {
         config.deviceMemory = 32;
         config.maxTouchPoints = 0;
         config.platform = "Win32";
-        config.model = "PC-Desktop";
-        config.architecture = "x86_64";
+        config.model = "";
+        config.architecture = "x86";
         config.bitness = 64;
         config.glVendor = "Google Inc. (NVIDIA)";
         config.glRenderer = "ANGLE (NVIDIA, NVIDIA GeForce RTX 4080 Direct3D11 vs_5_0 ps_5_0, D3D11)";
@@ -147,7 +153,8 @@ public class HardwareConfig {
         config.networkRtt = 20;
         config.batteryCharging = true;
         config.batteryLevel = 1.0;
-        config.audioNoiseEnabled = false;
+        config.audioNoiseEnabled = true;
+        config.canvasNoiseSeed = 4829104;
         return config;
     }
 
@@ -162,7 +169,7 @@ public class HardwareConfig {
         } else if ("desktop".equalsIgnoreCase(preset)) {
             config = createDesktop();
         } else {
-            config = createFlagship();
+            config = createDesktop();
         }
 
         if (params != null) {
@@ -173,6 +180,8 @@ public class HardwareConfig {
             if (params.has("maxTouchPoints")) config.maxTouchPoints = params.optInt("maxTouchPoints", config.maxTouchPoints);
             if (params.has("platform")) config.platform = params.optString("platform", config.platform);
             if (params.has("model")) config.model = params.optString("model", config.model);
+            if (params.has("architecture")) config.architecture = params.optString("architecture", config.architecture);
+            if (params.has("bitness")) config.bitness = params.optInt("bitness", config.bitness);
             if (params.has("glVendor")) config.glVendor = params.optString("glVendor", config.glVendor);
             if (params.has("glRenderer")) config.glRenderer = params.optString("glRenderer", config.glRenderer);
             if (params.has("screenWidth")) config.screenWidth = params.optInt("screenWidth", config.screenWidth);
@@ -183,6 +192,8 @@ public class HardwareConfig {
             if (params.has("batteryLevel")) config.batteryLevel = params.optDouble("batteryLevel", config.batteryLevel);
             if (params.has("batteryCharging")) config.batteryCharging = params.optBoolean("batteryCharging", config.batteryCharging);
             if (params.has("audioNoiseEnabled")) config.audioNoiseEnabled = params.optBoolean("audioNoiseEnabled", config.audioNoiseEnabled);
+            if (params.has("canvasNoiseSeed")) config.canvasNoiseSeed = params.optInt("canvasNoiseSeed", config.canvasNoiseSeed);
+            if (params.has("userAgent")) config.userAgent = params.optString("userAgent", config.userAgent);
         }
 
         return config;
@@ -209,6 +220,8 @@ public class HardwareConfig {
             json.put("batteryLevel", batteryLevel);
             json.put("batteryCharging", batteryCharging);
             json.put("audioNoiseEnabled", audioNoiseEnabled);
+            json.put("canvasNoiseSeed", canvasNoiseSeed);
+            if (userAgent != null) json.put("userAgent", userAgent);
         } catch (Exception ignored) {}
         return json;
     }
@@ -218,7 +231,7 @@ public class HardwareConfig {
      * 覆盖：CPU、内存、Client Hints (userAgentData)、WebGL 1/2 GPU、屏幕尺寸与颜色深度、音频声卡微扰、电池、网卡
      * 所有 Getter 均重写原型链并伪装成 [native code]，完全保护原型链与 Function.prototype.toString
      */
-    public String generateInjectionScript() {
+        public String generateInjectionScript() {
         StringBuilder sb = new StringBuilder();
         sb.append("(function() {\n");
         sb.append("  'use strict';\n");
@@ -244,7 +257,8 @@ public class HardwareConfig {
         sb.append("    rtt: ").append(networkRtt).append(",\n");
         sb.append("    batteryCharging: ").append(batteryCharging).append(",\n");
         sb.append("    batteryLevel: ").append(batteryLevel).append(",\n");
-        sb.append("    audioNoise: ").append(audioNoiseEnabled).append("\n");
+        sb.append("    audioNoise: ").append(audioNoiseEnabled).append(",\n");
+        sb.append("    canvasNoiseSeed: ").append(canvasNoiseSeed).append("\n");
         sb.append("  };\n\n");
 
         sb.append("  const makeNativeString = (fnName) => `function ${fnName}() { [native code] }`;\n");
@@ -266,31 +280,70 @@ public class HardwareConfig {
         sb.append("    } catch(e) {}\n");
         sb.append("  }\n\n");
 
-        // 1. CPU & 内存计算硬件
+        // 1. CPU & 内存计算硬件 (deviceMemory 按规范上限截断为 8)
         sb.append("  if (HW.cores) defineGetter(Navigator.prototype, 'hardwareConcurrency', HW.cores);\n");
-        sb.append("  if (HW.memory) defineGetter(Navigator.prototype, 'deviceMemory', HW.memory);\n");
+        sb.append("  if (HW.memory) defineGetter(Navigator.prototype, 'deviceMemory', Math.min(HW.memory, 8));\n");
         sb.append("  if (HW.maxTouchPoints !== undefined) defineGetter(Navigator.prototype, 'maxTouchPoints', HW.maxTouchPoints);\n");
         sb.append("  if (HW.platform) defineGetter(Navigator.prototype, 'platform', HW.platform);\n\n");
 
-        // 2. Client Hints 高阶硬件信息 (navigator.userAgentData)
-        sb.append("  if (navigator.userAgentData) {\n");
-        sb.append("    defineGetter(navigator.userAgentData, 'mobile', false);\n");
-        sb.append("    defineGetter(navigator.userAgentData, 'platform', 'Windows');\n");
-        sb.append("    try {\n");
-        sb.append("      const origGetHighEntropy = navigator.userAgentData.getHighEntropyValues;\n");
-        sb.append("      const hookedGetHighEntropy = function(hints) {\n");
-        sb.append("        return origGetHighEntropy.call(this, hints).then(res => {\n");
-        sb.append("          if (hints.includes('model')) res.model = HW.model;\n");
-        sb.append("          if (hints.includes('architecture')) res.architecture = HW.architecture;\n");
-        sb.append("          if (hints.includes('bitness')) res.bitness = String(HW.bitness);\n");
-        sb.append("          return res;\n");
-        sb.append("        });\n");
+        // 2. Client Hints 高阶硬件信息 (navigator.userAgentData) - 根据配置 UA 动态自适应识别多版本（默认 Chrome 138）
+        String effectiveUa = getEffectiveUserAgent();
+        int majorVer = extractChromeMajorVersion(effectiveUa);
+        String fullVer = extractChromeFullVersion(effectiveUa, majorVer);
+        String notABrand = majorVer >= 130 ? "{ brand: 'Not=A?Brand', version: '24' }" : "{ brand: 'Not-A.Brand', version: '99' }";
+        String notABrandFull = majorVer >= 130 ? "{ brand: 'Not=A?Brand', version: '24.0.0.0' }" : "{ brand: 'Not-A.Brand', version: '99.0.0.0' }";
+
+        sb.append("  const brandsDynamic = [\n");
+        sb.append("    { brand: 'Chromium', version: '").append(majorVer).append("' },\n");
+        sb.append("    { brand: 'Google Chrome', version: '").append(majorVer).append("' },\n");
+        sb.append("    ").append(notABrand).append("\n");
+        sb.append("  ];\n");
+        sb.append("  const fullVersionListDynamic = [\n");
+        sb.append("    { brand: 'Chromium', version: '").append(fullVer).append("' },\n");
+        sb.append("    { brand: 'Google Chrome', version: '").append(fullVer).append("' },\n");
+        sb.append("    ").append(notABrandFull).append("\n");
+        sb.append("  ];\n");
+        sb.append("  const isMobileClient = HW.maxTouchPoints > 0 || HW.platform.includes('Linux') || HW.platform.includes('Android');\n");
+        sb.append("  const clientPlatform = HW.platform.startsWith('Win') ? 'Windows' : (HW.platform.includes('Linux') ? 'Android' : 'Windows');\n\n");
+        sb.append("  const getHighEntropyImpl = function(hints) {\n");
+        sb.append("    hints = Array.isArray(hints) ? hints : [];\n");
+        sb.append("    const res = {\n");
+        sb.append("      brands: brandsDynamic,\n");
+        sb.append("      mobile: isMobileClient,\n");
+        sb.append("      platform: clientPlatform\n");
+        sb.append("    };\n");
+        sb.append("    if (hints.includes('architecture')) res.architecture = HW.architecture || 'x86';\n");
+        sb.append("    if (hints.includes('bitness')) res.bitness = String(HW.bitness || 64);\n");
+        sb.append("    if (hints.includes('model')) res.model = HW.model || '';\n");
+        sb.append("    if (hints.includes('platformVersion')) res.platformVersion = '15.0.0';\n");
+        sb.append("    if (hints.includes('uaFullVersion')) res.uaFullVersion = '").append(fullVer).append("';\n");
+        sb.append("    if (hints.includes('fullVersionList')) res.fullVersionList = fullVersionListDynamic;\n");
+        sb.append("    return Promise.resolve(res);\n");
+        sb.append("  };\n");
+        sb.append("  Object.defineProperty(getHighEntropyImpl, 'name', { value: 'getHighEntropyValues', configurable: true });\n");
+        sb.append("  customToStrings.set(getHighEntropyImpl, makeNativeString('getHighEntropyValues'));\n\n");
+        sb.append("  try {\n");
+        sb.append("    if (!navigator.userAgentData) {\n");
+        sb.append("      const toJSONImpl = function() { return { brands: brandsDynamic, mobile: isMobileClient, platform: clientPlatform }; };\n");
+        sb.append("      Object.defineProperty(toJSONImpl, 'name', { value: 'toJSON', configurable: true });\n");
+        sb.append("      customToStrings.set(toJSONImpl, makeNativeString('toJSON'));\n");
+        sb.append("      const fakeUad = {\n");
+        sb.append("        brands: brandsDynamic,\n");
+        sb.append("        mobile: isMobileClient,\n");
+        sb.append("        platform: clientPlatform,\n");
+        sb.append("        getHighEntropyValues: getHighEntropyImpl,\n");
+        sb.append("        toJSON: toJSONImpl\n");
         sb.append("      };\n");
-        sb.append("      Object.defineProperty(hookedGetHighEntropy, 'name', { value: 'getHighEntropyValues', configurable: true });\n");
-        sb.append("      customToStrings.set(hookedGetHighEntropy, makeNativeString('getHighEntropyValues'));\n");
-        sb.append("      navigator.userAgentData.getHighEntropyValues = hookedGetHighEntropy;\n");
-        sb.append("    } catch(e) {}\n");
-        sb.append("  }\n\n");
+        sb.append("      defineGetter(Navigator.prototype, 'userAgentData', fakeUad);\n");
+        sb.append("    } else {\n");
+        sb.append("      defineGetter(navigator.userAgentData, 'brands', brandsDynamic);\n");
+        sb.append("      defineGetter(navigator.userAgentData, 'mobile', isMobileClient);\n");
+        sb.append("      defineGetter(navigator.userAgentData, 'platform', clientPlatform);\n");
+        sb.append("      navigator.userAgentData.getHighEntropyValues = getHighEntropyImpl;\n");
+        sb.append("    }\n");
+        sb.append("    defineGetter(Navigator.prototype, 'userAgent', ").append(escapeJsString(effectiveUa)).append(");\n");
+        sb.append("    defineGetter(Navigator.prototype, 'appVersion', ").append(escapeJsString(effectiveUa.replace("Mozilla/", ""))).append(");\n");
+        sb.append("  } catch(e) {}\n\n");
 
         // 3. 屏幕与显示硬件
         sb.append("  if (HW.width > 0) {\n");
@@ -342,7 +395,50 @@ public class HardwareConfig {
         sb.append("  if (typeof WebGLRenderingContext !== 'undefined') hookWebGL(WebGLRenderingContext);\n");
         sb.append("  if (typeof WebGL2RenderingContext !== 'undefined') hookWebGL(WebGL2RenderingContext);\n\n");
 
-        // 5. 电池硬件参数 (navigator.getBattery)
+        // 5. Canvas 2D 指纹微扰 (确定性防追踪微扰，破坏跨域 Canvas 哈希，不破坏正常视觉渲染)
+        sb.append("  if (HW.canvasNoiseSeed && typeof CanvasRenderingContext2D !== 'undefined') {\n");
+        sb.append("    try {\n");
+        sb.append("      const origGetImageData = CanvasRenderingContext2D.prototype.getImageData;\n");
+        sb.append("      const applyNoise = function(imgData) {\n");
+        sb.append("        if (!imgData || !imgData.data) return imgData;\n");
+        sb.append("        const d = imgData.data;\n");
+        sb.append("        const s = HW.canvasNoiseSeed;\n");
+        sb.append("        for (let i = 0; i < d.length; i += 64) {\n");
+        sb.append("          const shift = ((s * (i + 1)) % 3) - 1;\n");
+        sb.append("          if (shift !== 0) {\n");
+        sb.append("            d[i] = Math.max(0, Math.min(255, d[i] + shift));\n");
+        sb.append("          }\n");
+        sb.append("        }\n");
+        sb.append("        return imgData;\n");
+        sb.append("      };\n");
+        sb.append("      const hookedGetImageData = function() {\n");
+        sb.append("        const res = origGetImageData.apply(this, arguments);\n");
+        sb.append("        return applyNoise(res);\n");
+        sb.append("      };\n");
+        sb.append("      Object.defineProperty(hookedGetImageData, 'name', { value: 'getImageData', configurable: true });\n");
+        sb.append("      customToStrings.set(hookedGetImageData, makeNativeString('getImageData'));\n");
+        sb.append("      CanvasRenderingContext2D.prototype.getImageData = hookedGetImageData;\n\n");
+        sb.append("      if (typeof HTMLCanvasElement !== 'undefined') {\n");
+        sb.append("        const origToDataURL = HTMLCanvasElement.prototype.toDataURL;\n");
+        sb.append("        const hookedToDataURL = function() {\n");
+        sb.append("          const ctx = this.getContext('2d');\n");
+        sb.append("          if (ctx && this.width > 0 && this.height > 0) {\n");
+        sb.append("            try {\n");
+        sb.append("              const sample = origGetImageData.call(ctx, 0, 0, Math.min(this.width, 8), Math.min(this.height, 8));\n");
+        sb.append("              applyNoise(sample);\n");
+        sb.append("              ctx.putImageData(sample, 0, 0);\n");
+        sb.append("            } catch(e) {}\n");
+        sb.append("          }\n");
+        sb.append("          return origToDataURL.apply(this, arguments);\n");
+        sb.append("        };\n");
+        sb.append("        Object.defineProperty(hookedToDataURL, 'name', { value: 'toDataURL', configurable: true });\n");
+        sb.append("        customToStrings.set(hookedToDataURL, makeNativeString('toDataURL'));\n");
+        sb.append("        HTMLCanvasElement.prototype.toDataURL = hookedToDataURL;\n");
+        sb.append("      }\n");
+        sb.append("    } catch(e) {}\n");
+        sb.append("  }\n\n");
+
+        // 6. 电池硬件参数 (navigator.getBattery)
         sb.append("  if (typeof navigator.getBattery === 'function') {\n");
         sb.append("    try {\n");
         sb.append("      const fakeBattery = {\n");
@@ -362,7 +458,7 @@ public class HardwareConfig {
         sb.append("    } catch(e) {}\n");
         sb.append("  }\n\n");
 
-        // 6. 网络硬件连接 (navigator.connection)
+        // 7. 网络硬件连接 (navigator.connection)
         sb.append("  if (navigator.connection) {\n");
         sb.append("    try {\n");
         sb.append("      defineGetter(navigator.connection, 'effectiveType', HW.networkType);\n");
@@ -371,7 +467,7 @@ public class HardwareConfig {
         sb.append("    } catch(e) {}\n");
         sb.append("  }\n\n");
 
-        // 7. 声卡硬件指纹防检测微扰 (Web Audio API)
+        // 8. 声卡硬件指纹防检测微扰 (Web Audio API)
         sb.append("  if (HW.audioNoise && typeof AudioBuffer !== 'undefined') {\n");
         sb.append("    try {\n");
         sb.append("      const origGetChannelData = AudioBuffer.prototype.getChannelData;\n");
@@ -388,7 +484,7 @@ public class HardwareConfig {
         sb.append("    } catch(e) {}\n");
         sb.append("  }\n\n");
 
-        // 8. 终极保护：Function.prototype.toString 递归防检测
+        // 9. 终极保护：Function.prototype.toString 递归防检测
         sb.append("  try {\n");
         sb.append("    const toStringProxy = function() {\n");
         sb.append("      if (customToStrings.has(this)) return customToStrings.get(this);\n");
@@ -406,5 +502,42 @@ public class HardwareConfig {
     private static String escapeJsString(String s) {
         if (s == null) return "''";
         return "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'";
+    }
+
+    public String getEffectiveUserAgent() {
+        if (userAgent != null && !userAgent.trim().isEmpty()) {
+            return userAgent.trim();
+        }
+        return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36";
+    }
+
+    public static int extractChromeMajorVersion(String ua) {
+        if (ua == null) return 138;
+        int idx = ua.indexOf("Chrome/");
+        if (idx == -1) idx = ua.indexOf("Chromium/");
+        if (idx != -1) {
+            int start = ua.indexOf('/', idx) + 1;
+            int end = ua.indexOf('.', start);
+            if (end != -1) {
+                try {
+                    return Integer.parseInt(ua.substring(start, end).trim());
+                } catch (Exception ignored) {}
+            }
+        }
+        return 138;
+    }
+
+    public static String extractChromeFullVersion(String ua, int major) {
+        if (ua == null) return major + ".0.7204.0";
+        int idx = ua.indexOf("Chrome/");
+        if (idx == -1) idx = ua.indexOf("Chromium/");
+        if (idx != -1) {
+            int start = ua.indexOf('/', idx) + 1;
+            int end = ua.indexOf(' ', start);
+            if (end == -1) end = ua.length();
+            String v = ua.substring(start, end).trim();
+            if (!v.isEmpty()) return v;
+        }
+        return major + ".0.7204.0";
     }
 }

@@ -174,7 +174,7 @@ public class NetworkPlugin implements IBridgePlugin {
 
     @Override
     public int getRequiredTier(String action) {
-        if ("getStatus".equals(action)) {
+        if ("getStatus".equals(action) || "getTlsInfo".equals(action)) {
             return DomainWhitelistManager.TIER_1_BUSINESS;
         }
         return DomainWhitelistManager.TIER_2_CORE;
@@ -184,6 +184,19 @@ public class NetworkPlugin implements IBridgePlugin {
     public void handleAction(String callingUrl, String action, JSONObject params, BridgeCallback callback) throws Exception {
         if ("getStatus".equals(action)) {
             callback.success(getCurrentNetworkStatus());
+            return;
+        }
+
+        if ("getTlsInfo".equals(action)) {
+            String queryUa = params != null && params.has("ua") ? params.optString("ua", null) : null;
+            JSONObject res = new JSONObject();
+            res.put("available", com.example.cookiebrowser.net.TlsBridge.isAvailable());
+            res.put("version", com.example.cookiebrowser.net.TlsBridge.getVersion(queryUa));
+            res.put("ja4", com.example.cookiebrowser.net.TlsBridge.getJa4(queryUa));
+            com.example.cookiebrowser.net.TlsInterceptController controller = com.example.cookiebrowser.net.TlsInterceptController.getInstance(context);
+            res.put("proxyPort", controller != null ? controller.getLocalProxyPort() : 0);
+            res.put("proxyOverrideActive", controller != null && controller.isProxyOverrideActive());
+            callback.success(res);
             return;
         }
 
@@ -199,8 +212,38 @@ public class NetworkPlugin implements IBridgePlugin {
             String body = params.optString("body", null);
             int timeoutMs = params.optInt("timeoutMs", 15000);
 
-            // 异步后台发起原生 HTTP 请求
+            // 异步后台发起请求：优先走 Chrome 138 Native TLS 引擎，如不可用则降级至 HttpURLConnection
             new Thread(() -> {
+                if (com.example.cookiebrowser.net.TlsBridge.isAvailable()) {
+                    try {
+                        java.util.Map<String, String> headerMap = new java.util.HashMap<>();
+                        if (headers != null) {
+                            java.util.Iterator<String> it = headers.keys();
+                            while (it.hasNext()) {
+                                String k = it.next();
+                                headerMap.put(k, headers.optString(k));
+                            }
+                        }
+                        byte[] bodyBytes = body != null ? body.getBytes(java.nio.charset.StandardCharsets.UTF_8) : null;
+                        com.example.cookiebrowser.net.TlsBridge.Response tlsResp =
+                                com.example.cookiebrowser.net.TlsBridge.executeRequest(urlStr, method, headerMap, bodyBytes);
+                        if (tlsResp != null && tlsResp.statusCode > 0 && tlsResp.error == null) {
+                            JSONObject result = new JSONObject();
+                            result.put("status", tlsResp.statusCode);
+                            JSONObject resHeaders = new JSONObject();
+                            for (java.util.Map.Entry<String, String> entry : tlsResp.getFlatHeaders().entrySet()) {
+                                resHeaders.put(entry.getKey(), entry.getValue());
+                            }
+                            result.put("headers", resHeaders);
+                            result.put("body", tlsResp.body != null ? new String(tlsResp.body, java.nio.charset.StandardCharsets.UTF_8) : "");
+                            callback.success(result);
+                            return;
+                        }
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Native TLS fetch failed, falling back to standard HttpURLConnection: " + t.getMessage());
+                    }
+                }
+
                 HttpURLConnection conn = null;
                 try {
                     URL url = new URL(urlStr);

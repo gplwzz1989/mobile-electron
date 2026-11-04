@@ -250,6 +250,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void initContainerEngine() {
+        // 核心：启动 Chromium 138 Native TLS 指纹与网络层拦截引擎
+        com.example.cookiebrowser.net.TlsInterceptController.getInstance(this).init();
         AppConfig config = AppConfigManager.getInstance().getConfig();
         HardwareConfig hwConfig = HardwareConfig.fromPresetOrParams(config.getHardwarePreset(), null);
 
@@ -378,6 +380,7 @@ public class MainActivity extends AppCompatActivity {
         settings.setSupportMultipleWindows(true);
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setUserAgentString(WebViewPool.DEFAULT_DESKTOP_USER_AGENT);
+        com.example.cookiebrowser.net.TlsInterceptController.getInstance(this).setActiveUserAgent(WebViewPool.DEFAULT_DESKTOP_USER_AGENT);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
@@ -402,6 +405,8 @@ public class MainActivity extends AppCompatActivity {
                     WebResourceResponse response = webViewPool.getAssetLoader().shouldInterceptRequest(request.getUrl());
                     if (response != null) return response;
                 }
+                android.webkit.WebResourceResponse tlsResp = com.example.cookiebrowser.net.TlsInterceptController.getInstance(MainActivity.this).shouldInterceptRequest(view, request, AppConfigManager.getInstance().getConfig().getDefaultProfile());
+                if (tlsResp != null) return tlsResp;
                 return super.shouldInterceptRequest(view, request);
             }
 
@@ -415,6 +420,8 @@ public class MainActivity extends AppCompatActivity {
                     WebResourceResponse response = webViewPool.getAssetLoader().shouldInterceptRequest(Uri.parse(url));
                     if (response != null) return response;
                 }
+                android.webkit.WebResourceResponse tlsResp = com.example.cookiebrowser.net.TlsInterceptController.getInstance(MainActivity.this).shouldInterceptRequest(view, url, AppConfigManager.getInstance().getConfig().getDefaultProfile());
+                if (tlsResp != null) return tlsResp;
                 return super.shouldInterceptRequest(view, url);
             }
 

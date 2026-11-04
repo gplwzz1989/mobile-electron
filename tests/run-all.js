@@ -10,6 +10,7 @@ const testTabsAndPlatform = require('./tabs-and-platform.test');
 const testE2ESaasFlow = require('./e2e-saas-flow.test');
 const testPackageEnvironments = require('./package-environments.test');
 const testPolyfillEngine = require('./polyfill-engine.test');
+const testTlsFingerprint = require('./tls-fingerprint.test');
 
 async function runAllTests() {
   console.log('\n======================================================');
@@ -18,7 +19,7 @@ async function runAllTests() {
 
   const startTime = Date.now();
   let passCount = 0;
-  let totalCount = 10;
+  let totalCount = 11;
 
   try {
     // 1. JSON-RPC 协议测试
@@ -53,11 +54,15 @@ async function runAllTests() {
     await testSdkModules();
     passCount++;
 
-    // 9. 增量差分热更算法测试
+    // 9. 传输层 TLS 指纹多版本自适应与 Client Hints 全链路自洽测试
+    testTlsFingerprint();
+    passCount++;
+
+    // 10. 增量差分热更算法测试
     testDiffAlgorithm();
     passCount++;
 
-    // 10. 安全沙箱白名单规则测试
+    // 11. 安全沙箱白名单规则测试
     testDomainWhitelist();
     passCount++;
 

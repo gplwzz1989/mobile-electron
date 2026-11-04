@@ -48,7 +48,7 @@ public class WebViewPool {
     private static final String TAG = "WebViewPool";
     private static final int MAX_HEADLESS_INSTANCES = 8;
     public static final String DEFAULT_DESKTOP_USER_AGENT =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36";
 
     public interface OnPagesListChangedListener {
         void onPagesListChanged();
@@ -184,6 +184,9 @@ public class WebViewPool {
     public void registerMainPage(String pageId, WebView mainWebView, String profileName, HardwareConfig hardwareConfig) {
         this.activeForegroundPageId = pageId;
         HardwareConfig hw = hardwareConfig != null ? hardwareConfig : HardwareConfig.createDesktop();
+        if (hw.userAgent == null) {
+            hw.userAgent = DEFAULT_DESKTOP_USER_AGENT;
+        }
         final String polyfillScript = PolyfillEngine.generatePolyfillScript();
         final String stealthScript = hw.generateInjectionScript();
         final String bridgeScript = JsBridgeEngine.generateDesktopBridgeScript();
@@ -232,6 +235,12 @@ public class WebViewPool {
         }
 
         final HardwareConfig hwConfig = hardwareConfig != null ? hardwareConfig : new HardwareConfig();
+        String effectiveUA = (customUserAgent != null && !customUserAgent.trim().isEmpty())
+                ? customUserAgent.trim()
+                : DEFAULT_DESKTOP_USER_AGENT;
+        if (hwConfig.userAgent == null) {
+            hwConfig.userAgent = effectiveUA;
+        }
         String targetProfile = (profileName == null || profileName.trim().isEmpty()) ? "default" : profileName.trim();
         String prefix = targetProfile.equalsIgnoreCase("default") ? "page_headless_" : ("page_" + targetProfile + "_");
         String pageId = prefix + idGenerator.incrementAndGet();
@@ -283,6 +292,8 @@ public class WebViewPool {
                     WebResourceResponse response = assetLoader.shouldInterceptRequest(request.getUrl());
                     if (response != null) return response;
                 }
+                android.webkit.WebResourceResponse tlsResp = com.example.cookiebrowser.net.TlsInterceptController.getInstance(context).shouldInterceptRequest(view, request, targetProfile);
+                if (tlsResp != null) return tlsResp;
                 return super.shouldInterceptRequest(view, request);
             }
 
@@ -296,6 +307,8 @@ public class WebViewPool {
                     WebResourceResponse response = assetLoader.shouldInterceptRequest(Uri.parse(url));
                     if (response != null) return response;
                 }
+                android.webkit.WebResourceResponse tlsResp = com.example.cookiebrowser.net.TlsInterceptController.getInstance(context).shouldInterceptRequest(view, url, targetProfile);
+                if (tlsResp != null) return tlsResp;
                 return super.shouldInterceptRequest(view, url);
             }
 
@@ -600,6 +613,7 @@ public class WebViewPool {
                 ? customUserAgent.trim()
                 : DEFAULT_DESKTOP_USER_AGENT;
         settings.setUserAgentString(effectiveUA);
+        com.example.cookiebrowser.net.TlsInterceptController.getInstance(context).setActiveUserAgent(effectiveUA);
 
         CookieManager cm = getCookieManager(profileName);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
