@@ -61,6 +61,7 @@ import com.example.cookiebrowser.bridge.JsBridgeEngine;
 import com.example.cookiebrowser.core.AppConfig;
 import com.example.cookiebrowser.core.AppConfigManager;
 import com.example.cookiebrowser.core.HardwareConfig;
+import com.example.cookiebrowser.core.PolyfillEngine;
 import com.example.cookiebrowser.core.HotUpdateManager;
 import com.example.cookiebrowser.core.WebViewPool;
 import com.example.cookiebrowser.plugins.AppPlugin;
@@ -481,6 +482,9 @@ public class MainActivity extends AppCompatActivity {
                     etUrl.setText(url);
                 }
                 updateNavState();
+                // 解决红米Note7等老旧Android 9 WebView缺失现代ES2022+特性的白屏/崩溃问题
+                view.evaluateJavascript(PolyfillEngine.generatePolyfillScript(), null);
+                view.evaluateJavascript(HardwareConfig.createDesktop().generateInjectionScript(), null);
                 if (com.example.cookiebrowser.security.DomainWhitelistManager.getInstance().isDesktopBridgeAllowed(url)) {
                     view.evaluateJavascript(JsBridgeEngine.generateDesktopBridgeScript(), null);
                 }
