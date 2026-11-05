@@ -81,6 +81,10 @@ public class WebViewPool {
         public String platform = "";
         public String accountName = "";
         public String customName = "";
+        public String authType = "";
+        public String websiteAccountId = "";
+        public boolean showSaveButton = false;
+        public org.json.JSONObject authConfig = null;
 
         public String getDisplayTitle() {
             return formatTabTitle(platform, accountName, customName, !TextUtils.isEmpty(title) ? title : (webView != null && webView.getTitle() != null ? webView.getTitle() : ""));

@@ -725,6 +725,23 @@ public class MainActivity extends AppCompatActivity {
                 tvTitle.setEllipsize(TextUtils.TruncateAt.END);
                 tabView.addView(tvTitle);
 
+                if (p.showSaveButton) {
+                    TextView tvSave = new TextView(this);
+                    tvSave.setText("保存");
+                    tvSave.setTextSize(10);
+                    tvSave.setTextColor(Color.WHITE);
+                    tvSave.setTypeface(null, Typeface.BOLD);
+                    tvSave.setGravity(Gravity.CENTER);
+                    tvSave.setBackgroundColor(Color.parseColor("#10B981"));
+                    tvSave.setPadding(dpToPx(5), dpToPx(2), dpToPx(5), dpToPx(2));
+                    LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    saveLp.setMargins(dpToPx(4), 0, dpToPx(2), 0);
+                    tvSave.setLayoutParams(saveLp);
+                    tvSave.setOnClickListener(v -> saveTabAuthorization(p));
+                    tabView.addView(tvSave);
+                }
+
                 ImageView ivClose = new ImageView(this);
                 ivClose.setImageResource(R.drawable.ic_close);
                 ivClose.setColorFilter(isActive ? Color.parseColor("#64748B") : Color.parseColor("#94A3B8"));
@@ -772,6 +789,58 @@ public class MainActivity extends AppCompatActivity {
                 }
             } else {
                 Toast.makeText(this, "暂无活动的标签页面", Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    public void saveTabAuthorization(WebViewPool.ManagedPage page) {
+        if (page == null) return;
+        runOnUiThread(() -> {
+            try {
+                String currentUrl = (page.webView != null && page.webView.getUrl() != null) ? page.webView.getUrl() : page.url;
+                android.webkit.CookieManager cm = webViewPool.getCookieManager(page.profileName);
+                cm.flush();
+                String cookieStr = cm.getCookie(currentUrl);
+
+                org.json.JSONArray cookiesArr = new org.json.JSONArray();
+                if (!TextUtils.isEmpty(cookieStr)) {
+                    String host = "";
+                    try {
+                        host = java.net.URI.create(currentUrl).getHost();
+                    } catch (Exception ignored) {}
+                    String[] parts = cookieStr.split(";");
+                    for (String item : parts) {
+                        String trimmed = item.trim();
+                        int eqIdx = trimmed.indexOf('=');
+                        if (eqIdx > 0) {
+                            org.json.JSONObject c = new org.json.JSONObject();
+                            c.put("name", trimmed.substring(0, eqIdx).trim());
+                            c.put("value", trimmed.substring(eqIdx + 1).trim());
+                            c.put("domain", host);
+                            c.put("path", "/");
+                            c.put("secure", true);
+                            c.put("httpOnly", true);
+                            cookiesArr.put(c);
+                        }
+                    }
+                }
+
+                org.json.JSONObject payload = new org.json.JSONObject();
+                payload.put("type", "custom".equals(page.authType) || "website".equals(page.platform) ? "custom" : "platform");
+                payload.put("websiteAccountId", page.websiteAccountId);
+                payload.put("accountId", page.websiteAccountId);
+                payload.put("tabId", page.pageId);
+                payload.put("name", !TextUtils.isEmpty(page.customName) ? page.customName : page.accountName);
+                payload.put("url", currentUrl);
+                payload.put("cookies", cookiesArr);
+                payload.put("timestamp", System.currentTimeMillis());
+
+                if (bridgeEngine != null) {
+                    bridgeEngine.broadcastEvent("authorization:saved", payload);
+                }
+                android.widget.Toast.makeText(this, "网站登录信息已保存并同步！", android.widget.Toast.LENGTH_SHORT).show();
+            } catch (Exception e) {
+                Log.e("MainActivity", "保存标签授权凭据异常: " + e.getMessage(), e);
             }
         });
     }

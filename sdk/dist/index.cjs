@@ -286,6 +286,24 @@ var _MockEngine = class _MockEngine {
           opened: true,
           data: { opened: true }
         });
+      case "tabs.openAuthTab":
+      case "tab.openAuthTab":
+        return Promise.resolve({
+          ok: true,
+          code: "SUCCESS",
+          tabId: "mock_tab_auth_" + Math.random().toString(36).substring(2, 8),
+          id: "mock_tab_auth_123",
+          type: params?.type || "custom",
+          data: { tabId: "mock_tab_auth_123", type: params?.type || "custom" }
+        });
+      case "tabs.saveAuth":
+      case "tab.saveAuth":
+        return Promise.resolve({
+          ok: true,
+          code: "SUCCESS",
+          tabId: params?.tabId || "mock_tab_auth_123",
+          data: { tabId: params?.tabId || "mock_tab_auth_123" }
+        });
       // ================= 平台认证与任务调度 (Platform / Tasks) Mock =================
       case "platform.getStatus":
         return Promise.resolve({
@@ -296,13 +314,13 @@ var _MockEngine = class _MockEngine {
           version: "2.0.0",
           protocolVersion: 1,
           shellVersion: 2,
-          supportedPlatforms: ["douyin", "weibo", "bilibili", "kuaishou", "xiaohongshu"],
+          supportedPlatforms: ["shipinhao", "douyin", "weibo", "bilibili", "kuaishou", "xiaohongshu"],
           taskPollingSupported: true,
           biometricsSupported: true,
           storageIsolationSupported: true,
           data: {
             platform: "web-mock",
-            supportedPlatforms: ["douyin", "weibo", "bilibili", "kuaishou", "xiaohongshu"]
+            supportedPlatforms: ["shipinhao", "douyin", "weibo", "bilibili", "kuaishou", "xiaohongshu"]
           }
         });
       case "platform.startTask":
@@ -2589,7 +2607,9 @@ function createDesktopBridge(client) {
     navigate: (req = {}) => safeInvoke("tabs", "navigate", req),
     create: (req = {}) => safeInvoke("tabs", "create", req),
     openDevTools: (req) => safeInvoke("tabs", "openDevTools", typeof req === "string" ? { id: req } : req || {}),
-    dashboard: () => safeInvoke("tabs", "dashboard", {})
+    dashboard: () => safeInvoke("tabs", "dashboard", {}),
+    openAuthTab: (req = {}) => safeInvoke("tabs", "openAuthTab", req),
+    saveAuth: (req = {}) => safeInvoke("tabs", "saveAuth", req)
   };
   const tabsFacade = Object.assign(tabsListFn, tabsMethods);
   const bridge = {
@@ -2634,6 +2654,7 @@ function createDesktopBridge(client) {
     tabs: tabsFacade,
     selectTab: (id) => bridge.tabs.select(id),
     closeTab: (id) => bridge.tabs.close(id),
+    openAuthTab: (payload = {}) => bridge.tabs.openAuthTab(payload),
     environments: {
       list: (req = {}) => safeInvoke("environments", "list", req),
       prepareLaunch: (req = {}) => safeInvoke("environments", "prepareLaunch", req),

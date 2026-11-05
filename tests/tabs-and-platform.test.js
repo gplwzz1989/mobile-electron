@@ -74,6 +74,20 @@ async function testTabsAndPlatform() {
   const dashRes = await bridge.tabs.dashboard();
   assert.strictEqual(dashRes.ok, true, 'tabs.dashboard 必须返回 ok: true');
 
+  // 测试 openAuthTab 授权标签页拉起契约
+  console.log('    • 校验 openAuthTab() 拉起自定义网站授权标签...');
+  assert.strictEqual(typeof bridge.openAuthTab, 'function', 'bridge.openAuthTab 必须存在');
+  assert.strictEqual(typeof bridge.tabs.openAuthTab, 'function', 'bridge.tabs.openAuthTab 必须存在');
+  const authTabRes = await bridge.openAuthTab({
+    type: 'custom',
+    name: '外部电商后台',
+    url: 'https://example.com/admin',
+    websiteAccountId: 'acc_web_001',
+    showSaveButton: true
+  });
+  assert.strictEqual(authTabRes.ok, true, 'openAuthTab 必须返回 ok: true');
+  assert.ok(authTabRes.tabId || authTabRes.id, '必须返回 tabId');
+
   unsubTabs();
 
   // ================= 2. 平台认证与任务调度契约测试 (Platform / Tasks) =================
@@ -82,6 +96,7 @@ async function testTabsAndPlatform() {
   assert.strictEqual(platRes.ok, true, 'platformStatus 必须返回 ok: true');
   assert.strictEqual(platRes.code, 'SUCCESS');
   assert.ok(Array.isArray(platRes.supportedPlatforms), '应返回 supportedPlatforms 平台列表');
+  assert.ok(platRes.supportedPlatforms.includes('shipinhao'), '必须支持视频号 (shipinhao) 平台认证');
   assert.ok(platRes.supportedPlatforms.includes('douyin'), '必须支持抖音平台认证');
   assert.ok(platRes.supportedPlatforms.includes('xiaohongshu'), '必须支持小红书平台认证');
   assert.strictEqual(platRes.taskPollingSupported, true, '必须支持长任务异步轮询能力');

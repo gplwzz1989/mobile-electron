@@ -262,6 +262,26 @@ export class MockEngine {
                     data: { opened: true }
                 } as unknown as T);
 
+            case 'tabs.openAuthTab':
+            case 'tab.openAuthTab':
+                return Promise.resolve({
+                    ok: true,
+                    code: 'SUCCESS',
+                    tabId: 'mock_tab_auth_' + Math.random().toString(36).substring(2, 8),
+                    id: 'mock_tab_auth_123',
+                    type: params?.type || 'custom',
+                    data: { tabId: 'mock_tab_auth_123', type: params?.type || 'custom' }
+                } as unknown as T);
+
+            case 'tabs.saveAuth':
+            case 'tab.saveAuth':
+                return Promise.resolve({
+                    ok: true,
+                    code: 'SUCCESS',
+                    tabId: params?.tabId || 'mock_tab_auth_123',
+                    data: { tabId: params?.tabId || 'mock_tab_auth_123' }
+                } as unknown as T);
+
             // ================= 平台认证与任务调度 (Platform / Tasks) Mock =================
             case 'platform.getStatus':
                 return Promise.resolve({
@@ -272,13 +292,13 @@ export class MockEngine {
                     version: '2.0.0',
                     protocolVersion: 1,
                     shellVersion: 2,
-                    supportedPlatforms: ['douyin', 'weibo', 'bilibili', 'kuaishou', 'xiaohongshu'],
+                    supportedPlatforms: ['shipinhao', 'douyin', 'weibo', 'bilibili', 'kuaishou', 'xiaohongshu'],
                     taskPollingSupported: true,
                     biometricsSupported: true,
                     storageIsolationSupported: true,
                     data: {
                         platform: 'web-mock',
-                        supportedPlatforms: ['douyin', 'weibo', 'bilibili', 'kuaishou', 'xiaohongshu']
+                        supportedPlatforms: ['shipinhao', 'douyin', 'weibo', 'bilibili', 'kuaishou', 'xiaohongshu']
                     }
                 } as unknown as T);
 

@@ -51,9 +51,12 @@ export interface DesktopBridge {
         create(req?: any): Promise<DesktopBridgeResult>;
         openDevTools(req?: any): Promise<DesktopBridgeResult>;
         dashboard(req?: any): Promise<DesktopBridgeResult>;
+        openAuthTab(req?: any): Promise<DesktopBridgeResult>;
+        saveAuth(req?: any): Promise<DesktopBridgeResult>;
     };
     selectTab(id: any): Promise<DesktopBridgeResult>;
     closeTab(id: any): Promise<DesktopBridgeResult>;
+    openAuthTab(payload?: any): Promise<DesktopBridgeResult>;
     environments: {
         list(req?: any): Promise<DesktopBridgeResult>;
         prepareLaunch(req?: any): Promise<DesktopBridgeResult>;

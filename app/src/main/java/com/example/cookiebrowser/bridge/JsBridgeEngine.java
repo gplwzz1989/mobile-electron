@@ -461,6 +461,12 @@ public class JsBridgeEngine {
                 "                },\n" +
                 "                dashboard: function() {\n" +
                 "                    return invoke('tabs', 'dashboard', {});\n" +
+                "                },\n" +
+                "                openAuthTab: function(payload) {\n" +
+                "                    return invoke('tabs', 'openAuthTab', payload || {});\n" +
+                "                },\n" +
+                "                saveAuth: function(payload) {\n" +
+                "                    return invoke('tabs', 'saveAuth', payload || {});\n" +
                 "                }\n" +
                 "            }\n" +
                 "        ),\n" +
@@ -469,6 +475,9 @@ public class JsBridgeEngine {
                 "        },\n" +
                 "        closeTab: function(id) {\n" +
                 "            return desktopBridge.tabs.close(id);\n" +
+                "        },\n" +
+                "        openAuthTab: function(payload) {\n" +
+                "            return invoke('tabs', 'openAuthTab', payload || {});\n" +
                 "        },\n" +
                 "\n" +
                 "        environments: {\n" +

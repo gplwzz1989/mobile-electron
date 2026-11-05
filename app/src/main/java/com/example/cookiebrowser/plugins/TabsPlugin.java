@@ -324,6 +324,135 @@ public class TabsPlugin implements IBridgePlugin {
                 break;
             }
 
+            case "openAuthTab":
+            case "open-auth": {
+                String type = params.optString("type", "custom");
+                String name = params.optString("name", "网站授权");
+                String url = params.optString("url", "");
+                String websiteAccountId = params.optString("websiteAccountId", "");
+                String environmentId = params.optString("environmentId", "");
+                boolean showSaveButton = params.optBoolean("showSaveButton", true);
+                JSONObject envelope = params.optJSONObject("envelope");
+                String requestId = params.optString("requestId", "");
+
+                if (TextUtils.isEmpty(url)) {
+                    callback.error(400, "缺少授权网址 URL");
+                    return;
+                }
+
+                mainHandler.post(() -> {
+                    try {
+                        // 1. 确定物理隔离 Profile 分区 (禁止使用 default 避免串号)
+                        String targetProfile;
+                        if (!TextUtils.isEmpty(environmentId)) {
+                            targetProfile = "profile_" + environmentId;
+                        } else if (!TextUtils.isEmpty(websiteAccountId)) {
+                            targetProfile = "profile_custom_" + websiteAccountId;
+                        } else {
+                            targetProfile = "profile_auth_" + java.util.UUID.randomUUID().toString().substring(0, 8);
+                        }
+
+                        // 2. 若携带加密信封，则解密恢复指纹与 Cookie
+                        HardwareConfig hwConfig = HardwareConfig.createFlagship();
+                        String customUA = null;
+                        if (!TextUtils.isEmpty(requestId) && envelope != null) {
+                            try {
+                                JSONObject decrypted = com.example.cookiebrowser.core.CryptoEngine.getInstance().decryptLaunchEnvelope(requestId, envelope);
+                                if (decrypted != null) {
+                                    JSONObject fingerprint = decrypted.optJSONObject("fingerprint");
+                                    if (fingerprint != null) {
+                                        if (fingerprint.has("hardwareConcurrency")) hwConfig.cpuCores = fingerprint.optInt("hardwareConcurrency", hwConfig.cpuCores);
+                                        if (fingerprint.has("deviceMemory")) hwConfig.deviceMemory = fingerprint.optInt("deviceMemory", hwConfig.deviceMemory);
+                                        if (fingerprint.has("glVendor")) hwConfig.glVendor = fingerprint.optString("glVendor", hwConfig.glVendor);
+                                        if (fingerprint.has("glRenderer")) hwConfig.glRenderer = fingerprint.optString("glRenderer", hwConfig.glRenderer);
+                                    }
+                                    customUA = decrypted.optString("userAgent", null);
+
+                                    JSONArray cookies = decrypted.optJSONArray("cookies");
+                                    if (cookies != null && cookies.length() > 0) {
+                                        android.webkit.CookieManager cm = webViewPool.getCookieManager(targetProfile);
+                                        for (int i = 0; i < cookies.length(); i++) {
+                                            JSONObject c = cookies.optJSONObject(i);
+                                            if (c != null) {
+                                                String domain = c.optString("domain", "");
+                                                String cName = c.optString("name", "");
+                                                String val = c.optString("value", "");
+                                                if (!TextUtils.isEmpty(cName) && !TextUtils.isEmpty(domain)) {
+                                                    String cookieStr = cName + "=" + val + "; Domain=" + domain + "; Path=/";
+                                                    String host = domain.startsWith(".") ? domain.substring(1) : domain;
+                                                    cm.setCookie("https://" + host, cookieStr);
+                                                }
+                                            }
+                                        }
+                                        cm.flush();
+                                    }
+                                }
+                            } catch (Exception ex) {
+                                android.util.Log.w("TabsPlugin", "解密授权环境信封异常: " + ex.getMessage());
+                            }
+                        }
+
+                        // 3. 创建托管页面
+                        WebViewPool.ManagedPage newPage = webViewPool.createHeadlessPage(customUA, targetProfile, hwConfig, url);
+                        newPage.platform = "custom".equals(type) ? "website" : type;
+                        newPage.accountName = name;
+                        newPage.customName = name;
+                        newPage.authType = type;
+                        newPage.websiteAccountId = websiteAccountId;
+                        newPage.showSaveButton = showSaveButton;
+                        newPage.title = WebViewPool.formatTabTitle(newPage.platform, name, "", "网站");
+
+                        if (mainActivity != null) {
+                            mainActivity.openSubTab(newPage.pageId);
+                        } else {
+                            webViewPool.switchToForeground(newPage.pageId);
+                        }
+                        broadcastTabsChanged();
+
+                        JSONObject res = new JSONObject();
+                        res.put("ok", true);
+                        res.put("code", "SUCCESS");
+                        res.put("tabId", newPage.pageId);
+                        res.put("id", newPage.pageId);
+                        res.put("type", type);
+                        res.put("profileId", targetProfile);
+                        callback.success(res);
+                    } catch (Exception e) {
+                        callback.error(500, "打开授权标签页失败: " + e.getMessage());
+                    }
+                });
+                break;
+            }
+
+            case "saveAuth":
+            case "save-auth": {
+                String id = params.optString("id", params.optString("tabId", ""));
+                if (TextUtils.isEmpty(id)) {
+                    id = webViewPool.getActiveForegroundPageId();
+                }
+                final String targetTabId = id;
+                mainHandler.post(() -> {
+                    try {
+                        WebViewPool.ManagedPage p = webViewPool.getPage(targetTabId);
+                        if (p == null) {
+                            callback.error(404, "未找到目标标签: " + targetTabId);
+                            return;
+                        }
+                        if (mainActivity != null) {
+                            mainActivity.saveTabAuthorization(p);
+                        }
+                        JSONObject res = new JSONObject();
+                        res.put("ok", true);
+                        res.put("code", "SUCCESS");
+                        res.put("tabId", targetTabId);
+                        callback.success(res);
+                    } catch (Exception e) {
+                        callback.error(500, "保存授权失败: " + e.getMessage());
+                    }
+                });
+                break;
+            }
+
             default:
                 callback.error(404, "TabsPlugin 未知操作动作: " + action);
                 break;

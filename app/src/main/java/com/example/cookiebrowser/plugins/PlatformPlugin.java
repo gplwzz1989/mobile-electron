@@ -87,6 +87,7 @@ public class PlatformPlugin implements IBridgePlugin {
                 res.put("shellVersion", 2);
 
                 JSONArray supportedPlatforms = new JSONArray();
+                supportedPlatforms.put("shipinhao");
                 supportedPlatforms.put("douyin");
                 supportedPlatforms.put("weibo");
                 supportedPlatforms.put("bilibili");
@@ -130,12 +131,21 @@ public class PlatformPlugin implements IBridgePlugin {
                     taskAction = taskObj.optString("mode", taskAction);
                 }
 
-                String profileId = params.optString("profileId", params.optString("profile", params.optString("id", "")));
-                if (TextUtils.isEmpty(profileId) && taskObj != null) {
-                    profileId = taskObj.optString("environmentId", "");
-                }
-                if (TextUtils.isEmpty(profileId)) {
-                    profileId = "default";
+                // 物理隔离 Profile 分区计算：
+                // 1. 若为创建新账号 (mode == authorize) 或未绑定已有账号，分配专属的全新物理 Profile ("auth_" + taskId)，确保 100% 干净会话，绝对不读取已授权账号的残留 Cookie。
+                // 2. 若为重新授权或校验已有账号 (mode == reauthorize / check)，若提供了 accountId 则隔离在对应账号的 profile_ 目录下。
+                String profileId = null;
+                if ("authorize".equalsIgnoreCase(taskAction)) {
+                    profileId = "auth_" + taskId;
+                } else if (taskObj != null && taskObj.has("accountId") && !TextUtils.isEmpty(taskObj.optString("accountId"))) {
+                    profileId = "profile_" + taskObj.optString("accountId");
+                } else if (taskObj != null && taskObj.has("environmentId") && !TextUtils.isEmpty(taskObj.optString("environmentId"))) {
+                    profileId = "profile_" + taskObj.optString("environmentId");
+                } else {
+                    profileId = params.optString("profileId", params.optString("profile", ""));
+                    if (TextUtils.isEmpty(profileId)) {
+                        profileId = "auth_" + taskId;
+                    }
                 }
 
                 String targetUrl = params.optString("url", params.optString("targetUrl", ""));
@@ -152,12 +162,12 @@ public class PlatformPlugin implements IBridgePlugin {
                         targetUrl = "https://cp.kuaishou.com/profile";
                     } else if (pLower.contains("xiaohongshu") || pLower.contains("xhs") || pLower.contains("red")) {
                         targetUrl = "https://creator.xiaohongshu.com/login";
+                    } else if (pLower.contains("shipinhao") || pLower.contains("sph") || pLower.contains("channels") || pLower.contains("weixin") || pLower.contains("wx")) {
+                        targetUrl = "https://channels.weixin.qq.com/";
                     } else if (pLower.contains("weibo")) {
                         targetUrl = "https://weibo.com/login.php";
                     } else if (pLower.contains("bilibili") || pLower.contains("bili")) {
                         targetUrl = "https://passport.bilibili.com/login";
-                    } else if (pLower.contains("channels") || pLower.contains("weixin") || pLower.contains("wx")) {
-                        targetUrl = "https://channels.weixin.qq.com/";
                     } else if (pLower.contains("baidu")) {
                         targetUrl = "https://www.baidu.com";
                     } else if (pLower.contains("doubao")) {
@@ -178,13 +188,18 @@ public class PlatformPlugin implements IBridgePlugin {
                 final String finalPlatformName = platformName;
                 final String finalAccountName = accountName;
                 final String finalTaskName = taskName;
+                final org.json.JSONObject finalTaskObj = taskObj;
                 mainHandler.post(() -> {
                     try {
                         if (webViewPool != null) {
-                            WebViewPool.ManagedPage page = webViewPool.createHeadlessPage(finalTaskId, finalProfileId, null, finalTargetUrl);
+                            // 注意：第 1 个参数是 customUserAgent (必须传 null 才能默认走桌面 UA，禁止错传 taskId！)
+                            WebViewPool.ManagedPage page = webViewPool.createHeadlessPage(null, finalProfileId, null, finalTargetUrl);
                             page.platform = finalPlatformName;
                             page.accountName = finalAccountName;
                             page.customName = finalTaskName;
+                            page.authType = "platform";
+                            page.authConfig = finalTaskObj;
+                            page.showSaveButton = true;
                             page.title = WebViewPool.formatTabTitle(finalPlatformName, finalAccountName, finalTaskName, "授权登录");
                             if (mainActivity != null) {
                                 mainActivity.openSubTab(page.pageId);
