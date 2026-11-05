@@ -305,7 +305,7 @@
                         android:paddingEnd="8dp" />
                 </HorizontalScrollView>
 
-                <!-- 右侧快捷操作：刷新当前 Tab 按钮 + 关闭全部 -->
+                <!-- 右侧快捷操作：控制台 + 刷新当前 Tab 按钮 + 关闭全部 -->
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="match_parent"
@@ -314,6 +314,17 @@
                     android:paddingStart="2dp"
                     android:paddingEnd="8dp"
                     android:background="#F1F5F9">
+
+                    <!-- 控制台按钮 (用户需求：授权页面与标签工作台打开 DevTools 控制台) -->
+                    <ImageView
+                        android:id="@+id/btn_workspace_tab_console"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:padding="7dp"
+                        android:src="@drawable/ic_terminal"
+                        android:tint="#4F46E5"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="打开控制台" />
 
                     <!-- 刷新按钮 (用户需求 2) -->
                     <ImageView

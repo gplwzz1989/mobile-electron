@@ -281,6 +281,8 @@ var MobileElectronFacade = (() => {
           });
         case "tabs.openDevTools":
         case "tab.openDevTools":
+        case "tabs.openDevToolsTab":
+        case "tab.openDevToolsTab":
           return Promise.resolve({
             ok: true,
             code: "SUCCESS",
@@ -2686,6 +2688,8 @@ ${(params == null ? void 0 : params.description) || "\u6A21\u62DF\u6307\u7EB9/\u
       selectTab: (id) => bridge.tabs.select(id),
       closeTab: (id) => bridge.tabs.close(id),
       openAuthTab: (payload = {}) => bridge.tabs.openAuthTab(payload),
+      openDevToolsTab: (id) => bridge.tabs.openDevTools(id),
+      openDevTools: (req) => bridge.tabs.openDevTools(req),
       environments: {
         list: (req = {}) => safeInvoke("environments", "list", req),
         prepareLaunch: (req = {}) => safeInvoke("environments", "prepareLaunch", req),

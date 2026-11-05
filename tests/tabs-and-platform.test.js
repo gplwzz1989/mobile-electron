@@ -88,6 +88,17 @@ async function testTabsAndPlatform() {
   assert.strictEqual(authTabRes.ok, true, 'openAuthTab 必须返回 ok: true');
   assert.ok(authTabRes.tabId || authTabRes.id, '必须返回 tabId');
 
+  // 测试 openDevTools / openDevToolsTab 控制台开启契约
+  console.log('    • 校验 openDevToolsTab() 与 openDevTools() 打开控制台契约...');
+  assert.strictEqual(typeof bridge.openDevToolsTab, 'function', 'bridge.openDevToolsTab 必须存在');
+  assert.strictEqual(typeof bridge.openDevTools, 'function', 'bridge.openDevTools 必须存在');
+  assert.strictEqual(typeof bridge.tabs.openDevTools, 'function', 'bridge.tabs.openDevTools 必须存在');
+  const dtRes1 = await bridge.openDevToolsTab(authTabRes.tabId);
+  assert.strictEqual(dtRes1.ok, true, 'openDevToolsTab 必须返回 ok: true');
+  assert.strictEqual(dtRes1.opened, true, 'openDevToolsTab 必须返回 opened: true');
+  const dtRes2 = await bridge.openDevTools({ id: authTabRes.tabId });
+  assert.strictEqual(dtRes2.ok, true, 'openDevTools 必须返回 ok: true');
+
   unsubTabs();
 
   // ================= 2. 平台认证与任务调度契约测试 (Platform / Tasks) =================

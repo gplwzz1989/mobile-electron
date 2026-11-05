@@ -118,7 +118,9 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout layoutTabsWorkspaceContainer;
     private HorizontalScrollView scrollTabsBar;
     private LinearLayout layoutTabsItems;
+    private ImageView btnWorkspaceTabConsole;
     private ImageView btnWorkspaceTabRefresh;
+    private static String sCachedErudaScript = null;
     private ImageView btnWorkspaceTabsClearAll;
     private FrameLayout containerActiveTabWebview;
     private LinearLayout layoutWorkspaceEmptyTabs;
@@ -228,6 +230,7 @@ public class MainActivity extends AppCompatActivity {
                 layoutTabsWorkspaceContainer = findViewById(R.id.layout_tabs_workspace_container);
         scrollTabsBar = findViewById(R.id.scroll_tabs_bar);
         layoutTabsItems = findViewById(R.id.layout_tabs_items);
+        btnWorkspaceTabConsole = findViewById(R.id.btn_workspace_tab_console);
         btnWorkspaceTabRefresh = findViewById(R.id.btn_workspace_tab_refresh);
         btnWorkspaceTabsClearAll = findViewById(R.id.btn_workspace_tabs_clear_all);
         containerActiveTabWebview = findViewById(R.id.container_active_tab_webview);
@@ -576,6 +579,16 @@ public class MainActivity extends AppCompatActivity {
         });
 
                 // 标签工作台操作 (刷新与清空)
+        if (btnWorkspaceTabConsole != null) {
+            btnWorkspaceTabConsole.setOnClickListener(v -> {
+                toggleDevToolsForPage(activeSubTabId);
+                Toast.makeText(MainActivity.this, "已切换控制台状态", Toast.LENGTH_SHORT).show();
+            });
+            btnWorkspaceTabConsole.setOnLongClickListener(v -> {
+                showFrameworkDebugDialog();
+                return true;
+            });
+        }
         btnWorkspaceTabRefresh.setOnClickListener(v -> refreshActiveWorkspaceTab());
         btnWorkspaceTabsClearAll.setOnClickListener(v -> clearAllSubTabs());
         btnWorkspaceGoHome.setOnClickListener(v -> switchBottomTab(0));
@@ -724,6 +737,25 @@ public class MainActivity extends AppCompatActivity {
                 tvTitle.setMaxWidth(dpToPx(130));
                 tvTitle.setEllipsize(TextUtils.TruncateAt.END);
                 tabView.addView(tvTitle);
+
+                // 控制台按钮 (授权页面与工作台子标签)
+                TextView tvConsole = new TextView(this);
+                tvConsole.setText("控制台");
+                tvConsole.setTextSize(10);
+                tvConsole.setTextColor(Color.WHITE);
+                tvConsole.setTypeface(null, Typeface.BOLD);
+                tvConsole.setGravity(Gravity.CENTER);
+                tvConsole.setBackgroundColor(Color.parseColor("#3B82F6"));
+                tvConsole.setPadding(dpToPx(5), dpToPx(2), dpToPx(5), dpToPx(2));
+                LinearLayout.LayoutParams consoleLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                consoleLp.setMargins(dpToPx(4), 0, dpToPx(2), 0);
+                tvConsole.setLayoutParams(consoleLp);
+                tvConsole.setOnClickListener(v -> {
+                    toggleDevToolsForPage(p.pageId);
+                    Toast.makeText(this, "正在呼出控制台...", Toast.LENGTH_SHORT).show();
+                });
+                tabView.addView(tvConsole);
 
                 if (p.showSaveButton) {
                     TextView tvSave = new TextView(this);
@@ -928,9 +960,19 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    private WebView getActiveWebView() {
-        WebViewPool.ManagedPage activePage = webViewPool.getActiveForegroundPage();
+    public WebView getActiveWebView() {
+        if (currentBottomTabIndex == 2 && activeSubTabId != null && webViewPool != null) {
+            WebViewPool.ManagedPage subPage = webViewPool.getPage(activeSubTabId);
+            if (subPage != null && subPage.webView != null) {
+                return subPage.webView;
+            }
+        }
+        WebViewPool.ManagedPage activePage = webViewPool != null ? webViewPool.getActiveForegroundPage() : null;
         return activePage != null && activePage.webView != null ? activePage.webView : webView;
+    }
+
+    public String getActiveSubTabId() {
+        return activeSubTabId;
     }
 
     private void navigateFromInput() {
@@ -1414,8 +1456,54 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private synchronized String getErudaScript() {
+        if (sCachedErudaScript == null) {
+            sCachedErudaScript = loadAssetString("eruda.js");
+        }
+        return sCachedErudaScript;
+    }
+
+    public JSONObject openDevToolsForPage(String pageId) {
+        WebView target = null;
+        if (pageId != null && !pageId.isEmpty() && webViewPool != null) {
+            WebViewPool.ManagedPage p = webViewPool.getPage(pageId);
+            if (p != null && p.webView != null) {
+                target = p.webView;
+            }
+        }
+        if (target == null) {
+            target = getActiveWebView();
+        }
+        return openDevToolsForWebView(target);
+    }
+
+    public JSONObject toggleDevToolsForPage(String pageId) {
+        WebView target = null;
+        if (pageId != null && !pageId.isEmpty() && webViewPool != null) {
+            WebViewPool.ManagedPage p = webViewPool.getPage(pageId);
+            if (p != null && p.webView != null) {
+                target = p.webView;
+            }
+        }
+        if (target == null) {
+            target = getActiveWebView();
+        }
+        return toggleDevToolsForWebView(target);
+    }
+
     public JSONObject openDevToolsForActiveWebView() {
-        WebView active = getActiveWebView();
+        return openDevToolsForWebView(getActiveWebView());
+    }
+
+    public JSONObject closeDevToolsForActiveWebView() {
+        return closeDevToolsForWebView(getActiveWebView());
+    }
+
+    public JSONObject toggleDevToolsForActiveWebView() {
+        return toggleDevToolsForWebView(getActiveWebView());
+    }
+
+    public JSONObject openDevToolsForWebView(WebView active) {
         JSONObject res = new JSONObject();
         try {
             if (active == null) {
@@ -1428,10 +1516,11 @@ public class MainActivity extends AppCompatActivity {
             WebView.setWebContentsDebuggingEnabled(true);
 
             // 2. 注入并呼出 Eruda DevTools 控制台
-            String erudaScript = loadAssetString("eruda.js");
+            String erudaScript = getErudaScript();
             if (erudaScript != null && !erudaScript.isEmpty()) {
                 String js = "(function(){\n" +
                     "  if(window.eruda){\n" +
+                    "    if(!window.eruda._isInit){ window.eruda.init(); }\n" +
                     "    window.eruda.show();\n" +
                     "  } else {\n" +
                     "    try {\n" +
@@ -1472,8 +1561,7 @@ public class MainActivity extends AppCompatActivity {
         return res;
     }
 
-    public JSONObject closeDevToolsForActiveWebView() {
-        WebView active = getActiveWebView();
+    public JSONObject closeDevToolsForWebView(WebView active) {
         JSONObject res = new JSONObject();
         try {
             if (active != null) {
@@ -1491,8 +1579,7 @@ public class MainActivity extends AppCompatActivity {
         return res;
     }
 
-    public JSONObject toggleDevToolsForActiveWebView() {
-        WebView active = getActiveWebView();
+    public JSONObject toggleDevToolsForWebView(WebView active) {
         JSONObject res = new JSONObject();
         try {
             if (active == null) {
@@ -1501,20 +1588,24 @@ public class MainActivity extends AppCompatActivity {
             }
             String js = "(function(){\n" +
                 "  if(!window.eruda){\n" +
-                "    return false;\n" +
+                "    return 'not_loaded';\n" +
                 "  }\n" +
-                "  var el = document.getElementById('eruda');\n" +
-                "  if(el && el.style.display !== 'none'){\n" +
+                "  if(!window.eruda._isInit){\n" +
+                "    window.eruda.init();\n" +
+                "    window.eruda.show();\n" +
+                "    return 'shown';\n" +
+                "  }\n" +
+                "  if(window.eruda._devTools && window.eruda._devTools._isShow){\n" +
                 "    window.eruda.hide();\n" +
-                "    return false;\n" +
+                "    return 'hidden';\n" +
                 "  } else {\n" +
                 "    window.eruda.show();\n" +
-                "    return true;\n" +
+                "    return 'shown';\n" +
                 "  }\n" +
                 "})();";
             active.post(() -> active.evaluateJavascript(js, (val) -> {
-                if ("false".equals(val) || "null".equals(val)) {
-                    openDevToolsForActiveWebView();
+                if ("\"not_loaded\"".equals(val) || "null".equals(val)) {
+                    openDevToolsForWebView(active);
                 }
             }));
             res.put("success", true);

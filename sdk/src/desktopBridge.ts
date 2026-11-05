@@ -64,6 +64,8 @@ export interface DesktopBridge {
     selectTab(id: any): Promise<DesktopBridgeResult>;
     closeTab(id: any): Promise<DesktopBridgeResult>;
     openAuthTab(payload?: any): Promise<DesktopBridgeResult>;
+    openDevToolsTab?(id: any): Promise<DesktopBridgeResult>;
+    openDevTools?(req?: any): Promise<DesktopBridgeResult>;
 
     environments: {
         list(req?: any): Promise<DesktopBridgeResult>;
@@ -228,6 +230,8 @@ export function createDesktopBridge(client?: MobileElectronClient): DesktopBridg
         selectTab: (id: any) => bridge.tabs.select(id),
         closeTab: (id: any) => bridge.tabs.close(id),
         openAuthTab: (payload: any = {}) => bridge.tabs.openAuthTab(payload),
+        openDevToolsTab: (id: any) => bridge.tabs.openDevTools(id),
+        openDevTools: (req: any) => bridge.tabs.openDevTools(req),
 
         environments: {
             list: (req: any = {}) => safeInvoke('environments', 'list', req),

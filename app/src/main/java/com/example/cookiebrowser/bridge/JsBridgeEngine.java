@@ -479,6 +479,14 @@ public class JsBridgeEngine {
                 "        openAuthTab: function(payload) {\n" +
                 "            return invoke('tabs', 'openAuthTab', payload || {});\n" +
                 "        },\n" +
+                "        openDevToolsTab: function(id) {\n" +
+                "            var payload = typeof id === 'string' ? { id: id } : (id || {});\n" +
+                "            return invoke('tabs', 'openDevTools', payload);\n" +
+                "        },\n" +
+                "        openDevTools: function(req) {\n" +
+                "            var payload = typeof req === 'string' ? { id: req } : (req || {});\n" +
+                "            return invoke('tabs', 'openDevTools', payload);\n" +
+                "        },\n" +
                 "\n" +
                 "        environments: {\n" +
                 "            list: function(req) {\n" +

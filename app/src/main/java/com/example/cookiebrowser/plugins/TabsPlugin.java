@@ -298,24 +298,36 @@ public class TabsPlugin implements IBridgePlugin {
             }
 
             case "openDevTools": {
-                String id = params.optString("id", webViewPool.getActiveForegroundPageId());
+                String id = params.optString("id", "");
+                if (TextUtils.isEmpty(id) && mainActivity != null && mainActivity.getActiveSubTabId() != null) {
+                    id = mainActivity.getActiveSubTabId();
+                }
+                if (TextUtils.isEmpty(id)) {
+                    id = webViewPool.getActiveForegroundPageId();
+                }
+                final String targetId = id;
                 mainHandler.post(() -> {
                     try {
-                        WebViewPool.ManagedPage p = webViewPool.getPage(id);
-                        if (p != null && p.webView != null) {
-                            String erudaScript = "if (window.eruda) { window.eruda.show(); } else { " +
-                                    "var script = document.createElement('script'); " +
-                                    "script.src = 'https://cdn.jsdelivr.net/npm/eruda'; " +
-                                    "document.body.appendChild(script); " +
-                                    "script.onload = function () { eruda.init(); eruda.show(); }; }";
-                            p.webView.evaluateJavascript(erudaScript, null);
-                            JSONObject res = new JSONObject();
-                            res.put("ok", true);
-                            res.put("code", "SUCCESS");
-                            res.put("opened", true);
+                        if (mainActivity != null) {
+                            JSONObject res = mainActivity.openDevToolsForPage(targetId);
                             callback.success(res);
                         } else {
-                            callback.error(404, "未找到页面实例: " + id);
+                            WebViewPool.ManagedPage p = webViewPool.getPage(targetId);
+                            if (p != null && p.webView != null) {
+                                String erudaScript = "if (window.eruda) { window.eruda.show(); } else { " +
+                                        "var script = document.createElement('script'); " +
+                                        "script.src = 'https://cdn.jsdelivr.net/npm/eruda'; " +
+                                        "document.body.appendChild(script); " +
+                                        "script.onload = function () { eruda.init(); eruda.show(); }; }";
+                                p.webView.evaluateJavascript(erudaScript, null);
+                                JSONObject res = new JSONObject();
+                                res.put("ok", true);
+                                res.put("code", "SUCCESS");
+                                res.put("opened", true);
+                                callback.success(res);
+                            } else {
+                                callback.error(404, "未找到页面实例: " + targetId);
+                            }
                         }
                     } catch (Exception e) {
                         callback.error(500, "开启调试器失败: " + e.getMessage());

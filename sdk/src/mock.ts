@@ -255,6 +255,8 @@ export class MockEngine {
 
             case 'tabs.openDevTools':
             case 'tab.openDevTools':
+            case 'tabs.openDevToolsTab':
+            case 'tab.openDevToolsTab':
                 return Promise.resolve({
                     ok: true,
                     code: 'SUCCESS',
