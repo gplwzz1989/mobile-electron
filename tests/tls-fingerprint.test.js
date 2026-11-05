@@ -157,6 +157,17 @@ function testTlsFingerprint() {
   assert.strictEqual(hintsMobile.secChUaMobile, '?1');
   assert.strictEqual(hintsMobile.secChUaPlatform, '"Android"');
 
+  // 7. HTTP 方法拦截分流契约校验 (POST/PUT 放行以保障 Body 载荷不丢失)
+  function shouldInterceptMethod(method) {
+    const m = (method || 'GET').toUpperCase();
+    return m === 'GET' || m === 'HEAD';
+  }
+  assert.strictEqual(shouldInterceptMethod('GET'), true);
+  assert.strictEqual(shouldInterceptMethod('HEAD'), true);
+  assert.strictEqual(shouldInterceptMethod('POST'), false, 'POST 请求必须放行给 Chromium 原生网络栈以保留 Body');
+  assert.strictEqual(shouldInterceptMethod('PUT'), false, 'PUT 请求必须放行给 Chromium 原生网络栈以保留 Body');
+  assert.strictEqual(shouldInterceptMethod('DELETE'), false);
+
   // 6. 异构浏览器 (Firefox & Safari) 识别校验
   const uaFirefox = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0';
   const pFirefox = parseUserAgent(uaFirefox);

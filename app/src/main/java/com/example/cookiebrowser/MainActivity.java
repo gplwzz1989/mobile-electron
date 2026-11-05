@@ -407,7 +407,7 @@ public class MainActivity extends AppCompatActivity {
                 }
                 android.webkit.WebResourceResponse tlsResp = com.example.cookiebrowser.net.TlsInterceptController.getInstance(MainActivity.this).shouldInterceptRequest(view, request, AppConfigManager.getInstance().getConfig().getDefaultProfile());
                 if (tlsResp != null) return tlsResp;
-                return super.shouldInterceptRequest(view, request);
+                return null;
             }
 
             @Override
@@ -422,7 +422,7 @@ public class MainActivity extends AppCompatActivity {
                 }
                 android.webkit.WebResourceResponse tlsResp = com.example.cookiebrowser.net.TlsInterceptController.getInstance(MainActivity.this).shouldInterceptRequest(view, url, AppConfigManager.getInstance().getConfig().getDefaultProfile());
                 if (tlsResp != null) return tlsResp;
-                return super.shouldInterceptRequest(view, url);
+                return null;
             }
 
             @Override

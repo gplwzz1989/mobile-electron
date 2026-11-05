@@ -135,12 +135,25 @@ public class TlsInterceptController {
             return null;
         }
 
+        // 当 AndroidX ProxyOverride 已成功接管 Chromium 网络层时，
+        // 所有网络请求均已走本地代理隧道，并由 Chromium 原生网络引擎提供完美的 HTTP/2、流式渲染与连接复用支持，
+        // 无需在 Java 层重复拦截，避免双重拦截或 HTTP/2 协议降级。
+        if (isProxyOverrideActive) {
+            return null;
+        }
+
         String url = request.getUrl().toString();
         if (!shouldInterceptUrl(url)) {
             return null;
         }
 
-        String method = request.getMethod() != null ? request.getMethod() : "GET";
+        String method = request.getMethod() != null ? request.getMethod().toUpperCase() : "GET";
+        // Android SDK 的 WebResourceRequest 无法获取 POST/PUT 等非 GET/HEAD 请求的请求体 (SDK 设计限制)。
+        // 对携带 Body 的非 GET/HEAD 请求，必须直接返回 null 放行给 Chromium 原生网络栈。
+        // 原生网络栈会自动走 AndroidX ProxyOverride (127.0.0.1:localProxyPort) 代理隧道，100% 完整保留 Body 载荷与 Headers。
+        if (!"GET".equals(method) && !"HEAD".equals(method)) {
+            return null;
+        }
         Map<String, String> requestHeaders = new HashMap<>();
         if (request.getRequestHeaders() != null) {
             requestHeaders.putAll(request.getRequestHeaders());
@@ -155,17 +168,9 @@ public class TlsInterceptController {
     }
 
     public WebResourceResponse shouldInterceptRequest(WebView view, String url, String profileName) {
-        if (!TlsBridge.isAvailable() || url == null) {
-            return null;
-        }
-
-        if (!shouldInterceptUrl(url)) {
-            return null;
-        }
-
-        Map<String, String> requestHeaders = new HashMap<>();
-        requestHeaders.put("User-Agent", activeUserAgent);
-        return doExecuteIntercept(url, "GET", requestHeaders, null, profileName);
+        // 单参数 String url 缺失 HTTP 请求方法 (Method) 以及 Headers 与 Body 信息。
+        // 避免将 POST/PUT 误识别为 GET 导致服务端路由 404 或载荷丢失，一律放行给 Chromium 原生网络栈。
+        return null;
     }
 
     private WebResourceResponse doExecuteIntercept(
@@ -181,7 +186,8 @@ public class TlsInterceptController {
 
             // 2. 调用 Native TLS 核心库执行真实 Chrome 138 握手请求
             TlsBridge.Response resp = TlsBridge.executeRequest(url, method, headers, body);
-            if (resp == null || resp.statusCode <= 0) {
+            if (resp == null || resp.statusCode <= 0 || (resp.error != null && !resp.error.trim().isEmpty())) {
+                Log.w(TAG, "Native TLS request returned error: " + (resp != null ? resp.error : "null") + ", bypassing to native Chromium stack.");
                 return null;
             }
 

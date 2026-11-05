@@ -294,7 +294,7 @@ public class WebViewPool {
                 }
                 android.webkit.WebResourceResponse tlsResp = com.example.cookiebrowser.net.TlsInterceptController.getInstance(context).shouldInterceptRequest(view, request, targetProfile);
                 if (tlsResp != null) return tlsResp;
-                return super.shouldInterceptRequest(view, request);
+                return null;
             }
 
             @Override
@@ -309,7 +309,7 @@ public class WebViewPool {
                 }
                 android.webkit.WebResourceResponse tlsResp = com.example.cookiebrowser.net.TlsInterceptController.getInstance(context).shouldInterceptRequest(view, url, targetProfile);
                 if (tlsResp != null) return tlsResp;
-                return super.shouldInterceptRequest(view, url);
+                return null;
             }
 
             @Override
