@@ -90,6 +90,7 @@ public class PlatformPlugin implements IBridgePlugin {
                 supportedPlatforms.put("shipinhao");
                 supportedPlatforms.put("douyin");
                 supportedPlatforms.put("weibo");
+                supportedPlatforms.put("wechat");
                 supportedPlatforms.put("bilibili");
                 supportedPlatforms.put("kuaishou");
                 supportedPlatforms.put("xiaohongshu");
@@ -100,6 +101,14 @@ public class PlatformPlugin implements IBridgePlugin {
                 supportedPlatforms.put("souhuhao");
                 supportedPlatforms.put("wangyihao");
                 res.put("supportedPlatforms", supportedPlatforms);
+
+                JSONArray capabilities = new JSONArray();
+                capabilities.put("session-document-v1");
+                capabilities.put("session-account-info-v1");
+                capabilities.put("session-restore-v1");
+                capabilities.put("media-publish-v1");
+                capabilities.put("browser-profile-v1");
+                res.put("capabilities", capabilities);
 
                 res.put("taskPollingSupported", true);
                 res.put("biometricsSupported", true);
@@ -162,7 +171,9 @@ public class PlatformPlugin implements IBridgePlugin {
                 // 根据平台标识赋予默认的官方授权登录地址
                 if (TextUtils.isEmpty(targetUrl)) {
                     String pLower = platformName.toLowerCase();
-                    if (pLower.contains("douyin") || pLower.contains("tiktok")) {
+                    if (pLower.contains("wechat") || pLower.contains("gongzhonghao") || pLower.contains("wechat-mp") || pLower.contains("wechat_mp") || pLower.equals("mp")) {
+                        targetUrl = "https://mp.weixin.qq.com/";
+                    } else if (pLower.contains("douyin") || pLower.contains("tiktok")) {
                         targetUrl = "https://creator.douyin.com/";
                     } else if (pLower.contains("kuaishou") || pLower.contains("kwai")) {
                         targetUrl = "https://cp.kuaishou.com/profile";

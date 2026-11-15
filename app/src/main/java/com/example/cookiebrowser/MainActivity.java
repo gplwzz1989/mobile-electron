@@ -110,6 +110,8 @@ public class MainActivity extends AppCompatActivity {
     private FrameLayout layoutHomeContainer;
     private WebView webView;
     private FrameLayout offscreenContainer;
+    private android.webkit.ValueCallback<Uri[]> mFilePathCallback;
+    private static final int REQUEST_FILE_CHOOSER = 10001;
 
     private ScrollView layoutCloudAuthContainer;
     private Button btnCloudCheckStatus;
@@ -559,6 +561,30 @@ public class MainActivity extends AppCompatActivity {
                 if (activeSubTabId != null) {
                     closeSubTab(activeSubTabId);
                 }
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView webView, android.webkit.ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
+                if (mFilePathCallback != null) {
+                    mFilePathCallback.onReceiveValue(null);
+                    mFilePathCallback = null;
+                }
+                mFilePathCallback = filePathCallback;
+                try {
+                    Intent intent = fileChooserParams.createIntent();
+                    startActivityForResult(intent, REQUEST_FILE_CHOOSER);
+                } catch (Exception e) {
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        intent.setType("*/*");
+                        startActivityForResult(Intent.createChooser(intent, "选择文件"), REQUEST_FILE_CHOOSER);
+                    } catch (Exception ex) {
+                        mFilePathCallback = null;
+                        return false;
+                    }
+                }
+                return true;
             }
         });
     }
@@ -2379,6 +2405,25 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_FILE_CHOOSER) {
+            if (mFilePathCallback != null) {
+                Uri[] results = null;
+                if (resultCode == RESULT_OK && data != null) {
+                    if (data.getClipData() != null) {
+                        int count = data.getClipData().getItemCount();
+                        results = new Uri[count];
+                        for (int i = 0; i < count; i++) {
+                            results[i] = data.getClipData().getItemAt(i).getUri();
+                        }
+                    } else if (data.getData() != null) {
+                        results = new Uri[]{ data.getData() };
+                    }
+                }
+                mFilePathCallback.onReceiveValue(results);
+                mFilePathCallback = null;
+            }
+            return;
+        }
         if (cameraPlugin != null) {
             cameraPlugin.handleActivityResult(requestCode, resultCode, data);
         }
