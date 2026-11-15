@@ -1,11 +1,11 @@
 {
   "app": {
-    "name": "栖界",
-    "appId": "com.xinmeitool.qijie",
+    "name": "栖界 (开发版)",
+    "appId": "com.xinmeitool.qijietest",
     "version": "2.0.0"
   },
   "window": {
-    "defaultUrl": "https://qijie.xinmeitool.com",
+    "defaultUrl": "http://127.0.0.1:8088/",
     "title": "Mobile Electron Application",
     "fullscreen": false,
     "immersiveStatusBar": true,
@@ -22,7 +22,8 @@
       "http://10.0.2.2:*",
       "http://192.168.*",
       "10.0.2.2",
-      "qijie.xinmeitool.com"
+      "qijie.xinmeitool.com",
+      "127.0.0.1"
     ],
     "saasDomains": [
       "localhost",

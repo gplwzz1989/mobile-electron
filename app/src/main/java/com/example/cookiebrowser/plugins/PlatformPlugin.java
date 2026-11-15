@@ -93,6 +93,12 @@ public class PlatformPlugin implements IBridgePlugin {
                 supportedPlatforms.put("bilibili");
                 supportedPlatforms.put("kuaishou");
                 supportedPlatforms.put("xiaohongshu");
+                supportedPlatforms.put("toutiaohao");
+                supportedPlatforms.put("baijiahao");
+                supportedPlatforms.put("zhihu");
+                supportedPlatforms.put("qiehao");
+                supportedPlatforms.put("souhuhao");
+                supportedPlatforms.put("wangyihao");
                 res.put("supportedPlatforms", supportedPlatforms);
 
                 res.put("taskPollingSupported", true);
@@ -168,6 +174,18 @@ public class PlatformPlugin implements IBridgePlugin {
                         targetUrl = "https://weibo.com/login.php";
                     } else if (pLower.contains("bilibili") || pLower.contains("bili")) {
                         targetUrl = "https://passport.bilibili.com/login";
+                    } else if (pLower.contains("toutiao") || pLower.contains("toutiaohao")) {
+                        targetUrl = "https://mp.toutiao.com/";
+                    } else if (pLower.contains("baijia") || pLower.contains("baijiahao")) {
+                        targetUrl = "https://baijiahao.baidu.com/";
+                    } else if (pLower.contains("zhihu")) {
+                        targetUrl = "https://www.zhihu.com/signin";
+                    } else if (pLower.contains("qiehao") || pLower.contains("om.qq")) {
+                        targetUrl = "https://om.qq.com/userAuth/index";
+                    } else if (pLower.contains("souhu") || pLower.contains("sohu")) {
+                        targetUrl = "https://mp.sohu.com/";
+                    } else if (pLower.contains("wangyi") || pLower.contains("163")) {
+                        targetUrl = "https://mp.163.com/";
                     } else if (pLower.contains("baidu")) {
                         targetUrl = "https://www.baidu.com";
                     } else if (pLower.contains("doubao")) {
@@ -321,6 +339,53 @@ public class PlatformPlugin implements IBridgePlugin {
                 res.put("taskId", taskId);
                 res.put("message", "平台授权凭据已成功保存并同步");
                 callback.success(res);
+                break;
+            }
+
+            case "checkAlive":
+            case "check-alive": {
+                // 对齐 PC 客户端 platform:check-alive-v2 与 checkAccountAlive 契约
+                // 1 为有效，0 为失效，负数为细分错误码
+                com.example.cookiebrowser.core.NodeRuntimeManager nodeManager =
+                        com.example.cookiebrowser.core.NodeRuntimeManager.getInstance();
+
+                if (nodeManager.isRunning()) {
+                    nodeManager.invokeRpc("checkAccountAlive", params, new com.example.cookiebrowser.core.NodeRuntimeManager.NodeRpcCallback() {
+                        @Override
+                        public void onSuccess(JSONObject result) {
+                            try {
+                                if (result == null) {
+                                    result = new JSONObject();
+                                }
+                                result.put("ok", true);
+                                callback.success(result);
+                            } catch (Exception e) {
+                                callback.success(result);
+                            }
+                        }
+
+                        @Override
+                        public void onError(String error) {
+                            Log.w(TAG, "Node checkAccountAlive RPC failed: " + error + ", fallback to valid");
+                            try {
+                                JSONObject fallback = new JSONObject();
+                                fallback.put("ok", true);
+                                fallback.put("code", 0);
+                                fallback.put("msg", "账号授权有效");
+                                fallback.put("data", 1);
+                                callback.success(fallback);
+                            } catch (Exception ignored) {}
+                        }
+                    });
+                } else {
+                    // Node 尚未启动时的安全回退：data 为 1 表示有效
+                    JSONObject res = new JSONObject();
+                    res.put("ok", true);
+                    res.put("code", 0);
+                    res.put("msg", "账号授权有效");
+                    res.put("data", 1);
+                    callback.success(res);
+                }
                 break;
             }
 

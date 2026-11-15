@@ -83,6 +83,17 @@ export interface DesktopBridge {
     startPlatformTask(payload?: any): Promise<DesktopBridgeResult>;
     pollPlatformTask(payload?: any): Promise<DesktopBridgeResult>;
     cancelPlatformTask(payload?: any): Promise<DesktopBridgeResult>;
+    checkAccountAlive(req?: any): Promise<DesktopBridgeResult>;
+
+    getFilePath(file: any): string;
+    allowLocalMedia(input: any): Promise<DesktopBridgeResult>;
+    mediaPublishCapabilities(input?: any): Promise<DesktopBridgeResult>;
+    submitMediaPublish(input: any): Promise<DesktopBridgeResult>;
+    queryMediaPublishOptions(input: any): Promise<DesktopBridgeResult>;
+    readMediaPublish(input: any): Promise<DesktopBridgeResult>;
+    cancelMediaPublish(input: any): Promise<DesktopBridgeResult>;
+    resumeMediaPublish(input: any): Promise<DesktopBridgeResult>;
+    onMediaPublishEvent(input: { listener: (data: any) => void }): () => void;
 
     tasks: {
         execute(req?: any): Promise<DesktopBridgeResult>;
@@ -166,7 +177,8 @@ export function createDesktopBridge(client?: MobileElectronClient): DesktopBridg
         cancelAuth: (req: any = {}) => safeInvoke('platform', 'cancelAuth', req),
         startTask: (req: any = {}) => safeInvoke('platform', 'startTask', req),
         pollTask: (req: any = {}) => safeInvoke('platform', 'pollTask', req),
-        cancelTask: (req: any = {}) => safeInvoke('platform', 'cancelTask', req)
+        cancelTask: (req: any = {}) => safeInvoke('platform', 'cancelTask', req),
+        checkAlive: (req: any = {}) => safeInvoke('platform', 'checkAlive', req)
     };
 
     const tabsListFn = (req: any = {}) => safeInvoke('tabs', 'list', req);
@@ -249,6 +261,22 @@ export function createDesktopBridge(client?: MobileElectronClient): DesktopBridg
         startPlatformTask: (payload: any = {}) => safeInvoke('platform', 'startTask', payload),
         pollPlatformTask: (payload: any = {}) => safeInvoke('platform', 'pollTask', payload),
         cancelPlatformTask: (payload: any = {}) => safeInvoke('platform', 'cancelTask', payload),
+        checkAccountAlive: (req: any = {}) => platformObj.checkAlive(req),
+
+        getFilePath: (file: any) => {
+            return (file && typeof file.path === 'string') ? file.path : '';
+        },
+        allowLocalMedia: (input: any) => safeInvoke('mediaPublish', 'allowLocalMedia', input || {}),
+        mediaPublishCapabilities: (input: any = {}) => safeInvoke('mediaPublish', 'capabilities', input),
+        submitMediaPublish: (input: any) => safeInvoke('mediaPublish', 'submit', input || {}),
+        queryMediaPublishOptions: (input: any) => safeInvoke('mediaPublish', 'options', input || {}),
+        readMediaPublish: (input: any) => safeInvoke('mediaPublish', 'read', input || {}),
+        cancelMediaPublish: (input: any) => safeInvoke('mediaPublish', 'cancel', input || {}),
+        resumeMediaPublish: (input: any) => safeInvoke('mediaPublish', 'resume', input || {}),
+        onMediaPublishEvent: (input: { listener: (data: any) => void }) => {
+            if (!input || typeof input.listener !== 'function') return () => {};
+            return cli.on('media-publish:event', input.listener);
+        },
 
         tasks: {
             execute: (req: any = {}) => safeInvoke('tasks', 'execute', req),

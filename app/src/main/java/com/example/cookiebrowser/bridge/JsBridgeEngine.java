@@ -368,7 +368,8 @@ public class JsBridgeEngine {
                 "        valueOf: function() { return platform; },\n" +
                 "        getStatus: function(req) { return invoke('platform', 'getStatus', req || {}); },\n" +
                 "        startAuth: function(req) { return invoke('platform', 'startAuth', req || {}); },\n" +
-                "        cancelAuth: function(req) { return invoke('platform', 'cancelAuth', req || {}); }\n" +
+                "        cancelAuth: function(req) { return invoke('platform', 'cancelAuth', req || {}); },\n" +
+                "        checkAlive: function(req) { return invoke('platform', 'checkAlive', req || {}); }\n" +
                 "    };\n" +
                 "\n" +
                 "    var desktopBridge = {\n" +
@@ -531,6 +532,37 @@ public class JsBridgeEngine {
                 "        },\n" +
                 "        cancelPlatformTask: function(payload) {\n" +
                 "            return invoke('platform', 'cancelTask', payload || {});\n" +
+                "        },\n" +
+                "        checkAccountAlive: function(req) {\n" +
+                "            return invoke('platform', 'checkAlive', req || {});\n" +
+                "        },\n" +
+                "        getFilePath: function(file) {\n" +
+                "            return (file && typeof file.path === 'string') ? file.path : '';\n" +
+                "        },\n" +
+                "        allowLocalMedia: function(input) {\n" +
+                "            return invoke('mediaPublish', 'allowLocalMedia', input || {});\n" +
+                "        },\n" +
+                "        mediaPublishCapabilities: function(input) {\n" +
+                "            return invoke('mediaPublish', 'capabilities', input || {});\n" +
+                "        },\n" +
+                "        submitMediaPublish: function(input) {\n" +
+                "            return invoke('mediaPublish', 'submit', input || {});\n" +
+                "        },\n" +
+                "        queryMediaPublishOptions: function(input) {\n" +
+                "            return invoke('mediaPublish', 'options', input || {});\n" +
+                "        },\n" +
+                "        readMediaPublish: function(input) {\n" +
+                "            return invoke('mediaPublish', 'read', input || {});\n" +
+                "        },\n" +
+                "        cancelMediaPublish: function(input) {\n" +
+                "            return invoke('mediaPublish', 'cancel', input || {});\n" +
+                "        },\n" +
+                "        resumeMediaPublish: function(input) {\n" +
+                "            return invoke('mediaPublish', 'resume', input || {});\n" +
+                "        },\n" +
+                "        onMediaPublishEvent: function(input) {\n" +
+                "            if (!input || typeof input.listener !== 'function') return function() {};\n" +
+                "            return desktopBridge.events.on('media-publish:event', input.listener);\n" +
                 "        },\n" +
                 "\n" +
                 "        tasks: {\n" +

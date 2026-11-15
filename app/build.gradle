@@ -30,6 +30,15 @@ android {
         versionName "1.0.0"
     }
 
+    packagingOptions {
+        pickFirst "lib/arm64-v8a/libnode.so"
+        pickFirst "lib/arm64-v8a/libnode-bridge.so"
+        pickFirst "lib/arm64-v8a/libc++_shared.so"
+        pickFirst "lib/x86_64/libnode.so"
+        pickFirst "lib/x86_64/libnode-bridge.so"
+        pickFirst "lib/x86_64/libc++_shared.so"
+    }
+
     signingConfigs {
         debug {
             // Android 默认开发调试签名
@@ -88,6 +97,40 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // 按 ABI 独立分包，避免生成包含全量 SO 的上百兆巨型 APK
+    splits {
+        abi {
+            enable true
+            reset()
+            include "arm64-v8a", "x86_64"
+            universalApk false
+        }
+    }
+
+    // 支持通过 -PtargetAbi=arm64-v8a 动态指定单个架构极速打包
+    if (project.hasProperty("targetAbi") && !project.property("targetAbi").isEmpty()) {
+        def targetAbi = project.property("targetAbi")
+        splits.abi.enable = false
+        defaultConfig.ndk.abiFilters.clear()
+        defaultConfig.ndk.abiFilters.add(targetAbi)
+        println "🎯 [MobileElectron] 单架构快速打包生效: " + targetAbi
+    }
+
+    // 架构 VersionCode 偏移与输出产物规范命名
+    applicationVariants.all { variant ->
+        variant.outputs.each { output ->
+            def abiFilter = output.getFilter(com.android.build.OutputFile.ABI)
+            if (abiFilter != null) {
+                def abiMultiplier = abiFilter == "x86_64" ? 4 : 2
+                output.versionCodeOverride = abiMultiplier * 10000 + variant.versionCode
+                output.outputFileName = "mobile-electron-v${variant.versionName}-${abiFilter}-${variant.buildType.name}.apk"
+            } else if (project.hasProperty("targetAbi") && !project.property("targetAbi").isEmpty()) {
+                def singleAbi = project.property("targetAbi")
+                output.outputFileName = "mobile-electron-v${variant.versionName}-${singleAbi}-${variant.buildType.name}.apk"
+            }
+        }
     }
 }
 

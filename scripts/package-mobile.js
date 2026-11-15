@@ -63,6 +63,7 @@ function parseArgs() {
   const options = {
     env: 'prod', // 'dev' | 'test' | 'prod'
     url: '',
+    abi: '',
     config: '',
     skipBuild: false,
     skipApk: false
@@ -74,6 +75,8 @@ function parseArgs() {
       options.env = args[++i].toLowerCase();
     } else if (arg === '--url' && args[i + 1]) {
       options.url = args[++i];
+    } else if (arg === '--abi' && args[i + 1]) {
+      options.abi = args[++i];
     } else if (arg === '--config' && args[i + 1]) {
       options.config = args[++i];
     } else if (arg === '--skip-build') {
@@ -218,7 +221,8 @@ async function packageMobile(cliOptions = {}) {
     const gradleCmd = process.platform === 'win32' ? '.\\gradlew.bat' : './gradlew';
     const gradleTask = buildType.toLowerCase() === 'debug' ? 'assembleDebug' : 'assembleRelease';
     const appIdFlag = envConfig.applicationId ? `"-PcustomApplicationId=${envConfig.applicationId}"` : '';
-    const fullGradleCmd = `${gradleCmd} ${gradleTask} ${appIdFlag}`.trim();
+    const abiFlag = options.abi ? `"-PtargetAbi=${options.abi}"` : '';
+    const fullGradleCmd = `${gradleCmd} ${gradleTask} ${appIdFlag} ${abiFlag}`.trim();
     console.log(`执行构建命令: ${fullGradleCmd}`);
 
     try {
@@ -232,9 +236,17 @@ async function packageMobile(cliOptions = {}) {
     let foundApk = null;
     if (fs.existsSync(apkSourceDir)) {
       const apks = fs.readdirSync(apkSourceDir).filter(f => f.endsWith('.apk'));
+      for (const apk of apks) {
+        fs.copyFileSync(path.join(apkSourceDir, apk), path.join(outputDir, apk));
+        console.log(`  -> 同步产物: ${apk}`);
+      }
       if (apks.length > 0) {
-        // 优先选择匹配的 apk
-        foundApk = apks.find(f => !f.includes('unsigned')) || apks[0];
+        if (options.abi) {
+          foundApk = apks.find(f => f.includes(options.abi));
+        }
+        if (!foundApk) {
+          foundApk = apks.find(f => f.includes('x86_64')) || apks.find(f => f.includes('arm64-v8a')) || apks[0];
+        }
       }
     }
 

@@ -9,7 +9,8 @@
     "preview": "vite preview --host 0.0.0.0 --port 5173"
   },
   "dependencies": {
-    "@mobile-electron/core": "file:../sdk"
+    "@mobile-electron/core": "file:../sdk",
+    "electron.mobile": "file:.."
   },
   "devDependencies": {
     "eruda": "^3.4.3",

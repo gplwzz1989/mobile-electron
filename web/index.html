@@ -72,6 +72,25 @@
           <div id="app-info-display" class="code-box"></div>
         </div>
 
+        <!-- Node.js 22 嵌入式引擎 -->
+        <div class="box">
+          <div class="box-header">
+            <span class="box-title">Node.js 22 嵌入式引擎 (electron.node)</span>
+            <span id="badge-node-status" class="badge" style="background:#DCFCE7; color:#166534;">Node 22 LTS</span>
+          </div>
+          <p class="section-desc" style="color:var(--text-sub); font-size:12px; margin:4px 0 10px 0;">
+            Android 原生后台独立线程运行 Node 22 LTS 引擎，支持 RPC 双向调用、加密计算、媒体发布核心库与原生 Bridge。
+          </p>
+          <div class="btn-row">
+            <button id="btn-node-start" class="btn btn-primary" style="background:#16A34A; color:#FFF; font-weight:bold;">启动 Node 引擎</button>
+            <button id="btn-node-status" class="btn btn-default">获取引擎状态</button>
+            <button id="btn-node-sysinfo" class="btn btn-outline">查询系统信息 (getSystemInfo)</button>
+            <button id="btn-node-sha256" class="btn btn-subtle">执行哈希计算 (SHA256)</button>
+            <button id="btn-node-ping" class="btn btn-subtle">双向事件 (ping)</button>
+          </div>
+          <div id="node-result-display" class="code-box mt-2">点击上方按钮执行 Node.js 原生调用测试...</div>
+        </div>
+
         <!-- 外部应用唤醒与拉起 (URL Scheme / DeepLink) -->
         <div class="box">
           <div class="box-header">

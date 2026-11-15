@@ -200,6 +200,9 @@ public class MainActivity extends AppCompatActivity {
         setupWebView();
         setupListeners();
 
+        // 异步在后台预热启动 Node.js 独立运行时引擎
+        com.example.cookiebrowser.core.NodeRuntimeManager.getInstance().start(this);
+
         // 3. 应用配置（状态栏沉浸、全屏模式与调试工具条）
         applyStatusBarSettings(config.getStatusBarColor(), config.isStatusBarDarkIcons(), config.isImmersiveStatusBar());
         setFullscreenMode(config.isFullscreen());
@@ -302,6 +305,8 @@ public class MainActivity extends AppCompatActivity {
             pageEngine.registerPlugin(new SystemPlugin(MainActivity.this));
             pageEngine.registerPlugin(new EnvironmentPlugin(webViewPool, MainActivity.this));
             pageEngine.registerPlugin(new SessionPlugin(webViewPool));
+            pageEngine.registerPlugin(new com.example.cookiebrowser.plugins.NodePlugin(MainActivity.this));
+            pageEngine.registerPlugin(new com.example.cookiebrowser.plugins.MediaPublishPlugin(MainActivity.this));
             targetWebView.addJavascriptInterface(pageEngine, "AndroidBridge");
         });
 
@@ -355,6 +360,8 @@ public class MainActivity extends AppCompatActivity {
         bridgeEngine.registerPlugin(new SessionPlugin(webViewPool));
         bridgeEngine.registerPlugin(new com.example.cookiebrowser.plugins.TabsPlugin(webViewPool, this, bridgeEngine));
         bridgeEngine.registerPlugin(new com.example.cookiebrowser.plugins.PlatformPlugin(webViewPool, this, bridgeEngine));
+        bridgeEngine.registerPlugin(new com.example.cookiebrowser.plugins.NodePlugin(this));
+        bridgeEngine.registerPlugin(new com.example.cookiebrowser.plugins.MediaPublishPlugin(this));
 
         com.example.cookiebrowser.core.IpcHub.getInstance().registerView("main", webView);
         com.example.cookiebrowser.core.IpcHub.getInstance().setWebViewPool(webViewPool);

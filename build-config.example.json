@@ -2,7 +2,7 @@
   "dev": {
     "appName": "栖界 (开发版)",
     "applicationId": "com.xinmeitool.qijietest",
-    "appUrl": "http://10.0.2.2:8000/mobile",
+    "appUrl": "http://127.0.0.1:8088/",
     "appIcon": "resources/icons/icon-dev.png",
     "buildType": "debug",
     "outputDir": "dist/dev"
@@ -10,7 +10,7 @@
   "test": {
     "appName": "栖界 (测试版)",
     "applicationId": "com.xinmeitool.qijietest",
-    "appUrl": "https://test.example.com",
+    "appUrl": "https://test.qijie.xinmeitool.com",
     "appIcon": "resources/icons/icon-dev.png",
     "buildType": "release",
     "outputDir": "dist/test"

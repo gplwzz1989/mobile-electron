@@ -74,6 +74,18 @@ export interface DesktopBridge {
     startPlatformTask(payload?: any): Promise<DesktopBridgeResult>;
     pollPlatformTask(payload?: any): Promise<DesktopBridgeResult>;
     cancelPlatformTask(payload?: any): Promise<DesktopBridgeResult>;
+    checkAccountAlive(req?: any): Promise<DesktopBridgeResult>;
+    getFilePath(file: any): string;
+    allowLocalMedia(input: any): Promise<DesktopBridgeResult>;
+    mediaPublishCapabilities(input?: any): Promise<DesktopBridgeResult>;
+    submitMediaPublish(input: any): Promise<DesktopBridgeResult>;
+    queryMediaPublishOptions(input: any): Promise<DesktopBridgeResult>;
+    readMediaPublish(input: any): Promise<DesktopBridgeResult>;
+    cancelMediaPublish(input: any): Promise<DesktopBridgeResult>;
+    resumeMediaPublish(input: any): Promise<DesktopBridgeResult>;
+    onMediaPublishEvent(input: {
+        listener: (data: any) => void;
+    }): () => void;
     tasks: {
         execute(req?: any): Promise<DesktopBridgeResult>;
         query(req?: any): Promise<DesktopBridgeResult>;

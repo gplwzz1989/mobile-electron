@@ -39,6 +39,7 @@ var MobileElectronFacade = (() => {
     MobileElectronClient: () => MobileElectronClient,
     MockEngine: () => MockEngine,
     NetworkModule: () => NetworkModule,
+    NodeModule: () => NodeModule,
     NotificationModule: () => NotificationModule,
     Page: () => Page,
     ScreenModule: () => ScreenModule,
@@ -74,7 +75,7 @@ var MobileElectronFacade = (() => {
       }
     }
     static mockInvoke(module, action, params = {}) {
-      var _a, _b, _c, _d, _e, _f;
+      var _a, _b, _c, _d, _e, _f, _g;
       console.warn(`[MobileElectron Mock] (${module}.${action}) called outside of native container. Returning mock fallback.`, params);
       switch (`${module}.${action}`) {
         case "system.getRuntime":
@@ -367,6 +368,45 @@ var MobileElectronFacade = (() => {
             data: { taskId, status: "CANCELLED" }
           });
         }
+        case "platform.checkAlive":
+          return Promise.resolve({
+            ok: true,
+            code: 0,
+            msg: "\u8D26\u53F7\u6388\u6743\u6709\u6548",
+            data: 1
+          });
+        // ================= 媒体发布 (Media Publish) Mock =================
+        case "mediaPublish.capabilities":
+          return Promise.resolve({
+            ok: true,
+            code: "SUCCESS",
+            protocol: "media-publish/1",
+            platforms: [
+              { platformKey: "douyin", supportedTypes: ["dynamic", "video", "article"] },
+              { platformKey: "shipinhao", supportedTypes: ["dynamic", "video", "article"] },
+              { platformKey: "kuaishou", supportedTypes: ["dynamic", "video", "article"] },
+              { platformKey: "xiaohongshu", supportedTypes: ["dynamic", "video", "article"] },
+              { platformKey: "bilibili", supportedTypes: ["dynamic", "video", "article"] },
+              { platformKey: "toutiaohao", supportedTypes: ["dynamic", "video", "article"] },
+              { platformKey: "baijiahao", supportedTypes: ["dynamic", "video", "article"] },
+              { platformKey: "zhihu", supportedTypes: ["dynamic", "video", "article"] },
+              { platformKey: "qiehao", supportedTypes: ["dynamic", "video", "article"] },
+              { platformKey: "souhuhao", supportedTypes: ["dynamic", "video", "article"] },
+              { platformKey: "wangyihao", supportedTypes: ["dynamic", "video", "article"] }
+            ]
+          });
+        case "mediaPublish.allowLocalMedia":
+        case "mediaPublish.submit":
+        case "mediaPublish.options":
+        case "mediaPublish.read":
+        case "mediaPublish.cancel":
+        case "mediaPublish.resume":
+          return Promise.resolve({
+            ok: true,
+            code: "SUCCESS",
+            message: "\u64CD\u4F5C\u6210\u529F",
+            data: { admitted: true }
+          });
         case "app.getInfo":
           return Promise.resolve({
             appName: "Mobile Electron Web App (Dev Mode)",
@@ -1007,6 +1047,37 @@ ${(params == null ? void 0 : params.description) || "\u6A21\u62DF\u6307\u7EB9/\u
         case "app.relaunch":
           console.info("[Mock App Relaunch] app.relaunch() called");
           return Promise.resolve({ success: true });
+        // ================= Node.js 运行时 Mock =================
+        case "node.status":
+        case "node.start":
+          return Promise.resolve({
+            state: "RUNNING",
+            abi: "arm64-v8a",
+            nodeInfo: {
+              status: "ready",
+              version: "v22.23.2",
+              arch: "arm64",
+              pid: 12345,
+              dataDir: "/data/user/0/com.xinmeitool.qijie/files/node-data"
+            }
+          });
+        case "node.invoke": {
+          const action2 = params == null ? void 0 : params.action;
+          if (action2 === "sha256") {
+            return Promise.resolve({ input: ((_g = params == null ? void 0 : params.params) == null ? void 0 : _g.text) || "", algorithm: "sha256", hash: "mocked_hash_value" });
+          }
+          if (action2 === "getSystemInfo") {
+            return Promise.resolve({
+              nodeVersion: "v22.23.2",
+              arch: "arm64",
+              platform: "android",
+              pid: 12345
+            });
+          }
+          return Promise.resolve({ ok: true, mockResult: true, action: action2 });
+        }
+        case "node.send":
+          return Promise.resolve({ ok: true });
         default:
           return Promise.resolve({ success: true, mock: true });
       }
@@ -2578,6 +2649,42 @@ ${(params == null ? void 0 : params.description) || "\u6A21\u62DF\u6307\u7EB9/\u
     }
   };
 
+  // src/modules/node.ts
+  var NodeModule = class {
+    constructor(client) {
+      this.client = client;
+    }
+    /**
+     * 获取 Node.js 运行时状态与运行信息
+     */
+    async status() {
+      return this.client.invoke("node", "status", {});
+    }
+    /**
+     * 启动或确认启动 Node.js 运行时
+     */
+    async start() {
+      return this.client.invoke("node", "start", {});
+    }
+    /**
+     * 向 Node.js 独立运行时发起 RPC 调用并等待返回
+     * @param action 调用的 Node.js 业务动作名称（例如 'getSystemInfo', 'sha256', 'fsTest'）
+     * @param params 传递给 Node.js 的参数对象
+     */
+    async invoke(action, params = {}) {
+      return this.client.invoke("node", "invoke", { action, params });
+    }
+    /**
+     * 向 Node.js 发送事件
+     * @param event 事件名称
+     * @param payload 事件载荷
+     */
+    async send(event, payload = {}) {
+      const res = await this.client.invoke("node", "send", { event, payload });
+      return Boolean(res && res.ok);
+    }
+  };
+
   // src/desktopBridge.ts
   function createDesktopBridge(client) {
     const cli = client || new MobileElectronClient();
@@ -2629,7 +2736,8 @@ ${(params == null ? void 0 : params.description) || "\u6A21\u62DF\u6307\u7EB9/\u
       cancelAuth: (req = {}) => safeInvoke("platform", "cancelAuth", req),
       startTask: (req = {}) => safeInvoke("platform", "startTask", req),
       pollTask: (req = {}) => safeInvoke("platform", "pollTask", req),
-      cancelTask: (req = {}) => safeInvoke("platform", "cancelTask", req)
+      cancelTask: (req = {}) => safeInvoke("platform", "cancelTask", req),
+      checkAlive: (req = {}) => safeInvoke("platform", "checkAlive", req)
     };
     const tabsListFn = (req = {}) => safeInvoke("tabs", "list", req);
     const tabsMethods = {
@@ -2705,6 +2813,22 @@ ${(params == null ? void 0 : params.description) || "\u6A21\u62DF\u6307\u7EB9/\u
       startPlatformTask: (payload = {}) => safeInvoke("platform", "startTask", payload),
       pollPlatformTask: (payload = {}) => safeInvoke("platform", "pollTask", payload),
       cancelPlatformTask: (payload = {}) => safeInvoke("platform", "cancelTask", payload),
+      checkAccountAlive: (req = {}) => platformObj.checkAlive(req),
+      getFilePath: (file) => {
+        return file && typeof file.path === "string" ? file.path : "";
+      },
+      allowLocalMedia: (input) => safeInvoke("mediaPublish", "allowLocalMedia", input || {}),
+      mediaPublishCapabilities: (input = {}) => safeInvoke("mediaPublish", "capabilities", input),
+      submitMediaPublish: (input) => safeInvoke("mediaPublish", "submit", input || {}),
+      queryMediaPublishOptions: (input) => safeInvoke("mediaPublish", "options", input || {}),
+      readMediaPublish: (input) => safeInvoke("mediaPublish", "read", input || {}),
+      cancelMediaPublish: (input) => safeInvoke("mediaPublish", "cancel", input || {}),
+      resumeMediaPublish: (input) => safeInvoke("mediaPublish", "resume", input || {}),
+      onMediaPublishEvent: (input) => {
+        if (!input || typeof input.listener !== "function") return () => {
+        };
+        return cli.on("media-publish:event", input.listener);
+      },
       tasks: {
         execute: (req = {}) => safeInvoke("tasks", "execute", req),
         query: (req = {}) => safeInvoke("tasks", "query", req),
@@ -2769,6 +2893,7 @@ ${(params == null ? void 0 : params.description) || "\u6A21\u62DF\u6307\u7EB9/\u
       this.screen = new ScreenModule(this.client);
       this.keyboard = new KeyboardModule(this.client);
       this.battery = new BatteryModule(this.client);
+      this.node = new NodeModule(this.client);
       this.desktopBridge = createDesktopBridge(this.client);
     }
     /** 当前运行平台: 'android' | 'ios' | 'web-mock' */

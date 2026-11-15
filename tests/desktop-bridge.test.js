@@ -41,6 +41,28 @@ async function testDesktopBridge() {
   const checkRes = await electron.desktopBridge.checkUpdates();
   assert.strictEqual(checkRes.ok, true, 'checkUpdates 必须返回标准成功信封');
 
+  // 3.1 验证 PC 最近新增接口对齐：账号存活检测 (platform.checkAlive / checkAccountAlive)
+  assert.strictEqual(typeof electron.desktopBridge.platform.checkAlive, 'function', 'platform.checkAlive 必须存在');
+  assert.strictEqual(typeof electron.desktopBridge.checkAccountAlive, 'function', 'checkAccountAlive 必须存在');
+  const aliveRes1 = await electron.desktopBridge.platform.checkAlive({ accountId: 'acc_1' });
+  assert.strictEqual(aliveRes1.code, 0, 'checkAlive 返回 code 必须为 0');
+  const aliveRes2 = await electron.desktopBridge.checkAccountAlive({ accountId: 'acc_1' });
+  assert.strictEqual(aliveRes2.code, 0, 'checkAccountAlive 返回 code 必须为 0');
+
+  // 3.2 验证 PC 最近新增接口对齐：媒体发布能力与本地媒体直通 (mediaPublish* / allowLocalMedia / getFilePath)
+  assert.strictEqual(typeof electron.desktopBridge.mediaPublishCapabilities, 'function', 'mediaPublishCapabilities 必须存在');
+  assert.strictEqual(typeof electron.desktopBridge.submitMediaPublish, 'function', 'submitMediaPublish 必须存在');
+  assert.strictEqual(typeof electron.desktopBridge.getFilePath, 'function', 'getFilePath 必须存在');
+  assert.strictEqual(typeof electron.desktopBridge.allowLocalMedia, 'function', 'allowLocalMedia 必须存在');
+
+  const pubCaps = await electron.desktopBridge.mediaPublishCapabilities();
+  assert.strictEqual(pubCaps.ok, true, 'mediaPublishCapabilities 必须返回成功信封');
+  assert.strictEqual(pubCaps.protocol, 'media-publish/1', '发布协议必须为 media-publish/1');
+  assert.ok(pubCaps.platforms.length >= 6, '必须包含多媒体与图文平台');
+
+  const filePath = electron.desktopBridge.getFilePath({ path: '/storage/emulated/0/DCIM/test.png' });
+  assert.strictEqual(filePath, '/storage/emulated/0/DCIM/test.png', 'getFilePath 提取本地路径成功');
+
   // 4. 验证原生生成的注入脚本 (JsBridgeEngine.generateDesktopBridgeScript)
   // 在独立的 VM 沙箱中模拟 Android 容器注入与 dispatch 调度
   console.log('    • 校验原生注入脚本在独立沙箱中的初始化与 RPC 信封交互...');

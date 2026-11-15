@@ -14,6 +14,8 @@
     "mode:online": "node scripts/prepare-build.js --mode online",
     "build:apk:local": "node scripts/prepare-build.js --mode local && gradlew assembleRelease",
     "build:apk:online": "node scripts/prepare-build.js --mode online && gradlew assembleRelease",
+    "build:apk:arm64": "gradlew assembleRelease -PtargetAbi=arm64-v8a",
+    "build:apk:splits": "gradlew assembleRelease",
     "bundle:build": "node scripts/build-bundle.js",
     "bundle:serve": "node scripts/serve-update.js",
     "create:app": "node packages/create-mobile-electron-app/bin/cli.js",

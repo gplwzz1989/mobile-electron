@@ -11,6 +11,7 @@ const testE2ESaasFlow = require('./e2e-saas-flow.test');
 const testPackageEnvironments = require('./package-environments.test');
 const testPolyfillEngine = require('./polyfill-engine.test');
 const testTlsFingerprint = require('./tls-fingerprint.test');
+const { testNodeRuntime } = require('./node-runtime.test');
 
 async function runAllTests() {
   console.log('\n======================================================');
@@ -19,7 +20,7 @@ async function runAllTests() {
 
   const startTime = Date.now();
   let passCount = 0;
-  let totalCount = 11;
+  let totalCount = 12;
 
   try {
     // 1. JSON-RPC 协议测试
@@ -64,6 +65,10 @@ async function runAllTests() {
 
     // 11. 安全沙箱白名单规则测试
     testDomainWhitelist();
+    passCount++;
+
+    // 12. Node.js 嵌入式独立运行时与消息通道测试
+    await testNodeRuntime();
     passCount++;
 
     const duration = Date.now() - startTime;

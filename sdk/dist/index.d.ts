@@ -26,6 +26,7 @@ import { StatusBarModule } from './modules/statusBar';
 import { ScreenModule } from './modules/screen';
 import { KeyboardModule } from './modules/keyboard';
 import { BatteryModule } from './modules/battery';
+import { NodeModule } from './modules/node';
 import { DesktopBridge } from './desktopBridge';
 export * from './types';
 export { MobileElectronClient, Page } from './client';
@@ -52,10 +53,11 @@ export { StatusBarModule } from './modules/statusBar';
 export { ScreenModule } from './modules/screen';
 export { KeyboardModule } from './modules/keyboard';
 export { BatteryModule } from './modules/battery';
+export { NodeModule } from './modules/node';
 export { MockEngine } from './mock';
 export * from './desktopBridge';
 /**
- * Mobile Electron 综合门面 SDK 对象 (涵盖 23+ 个全栈移动原生能力)
+ * Mobile Electron 综合门面 SDK 对象 (涵盖 24+ 个全栈移动原生能力)
  */
 export declare class MobileElectron {
     readonly client: MobileElectronClient;
@@ -83,6 +85,7 @@ export declare class MobileElectron {
     readonly screen: ScreenModule;
     readonly keyboard: KeyboardModule;
     readonly battery: BatteryModule;
+    readonly node: NodeModule;
     readonly desktopBridge: DesktopBridge;
     constructor();
     /** 当前运行平台: 'android' | 'ios' | 'web-mock' */

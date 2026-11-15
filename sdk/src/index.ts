@@ -27,6 +27,7 @@ import { StatusBarModule } from './modules/statusBar';
 import { ScreenModule } from './modules/screen';
 import { KeyboardModule } from './modules/keyboard';
 import { BatteryModule } from './modules/battery';
+import { NodeModule } from './modules/node';
 import { createDesktopBridge, DesktopBridge } from './desktopBridge';
 
 export * from './types';
@@ -54,11 +55,12 @@ export { StatusBarModule } from './modules/statusBar';
 export { ScreenModule } from './modules/screen';
 export { KeyboardModule } from './modules/keyboard';
 export { BatteryModule } from './modules/battery';
+export { NodeModule } from './modules/node';
 export { MockEngine } from './mock';
 export * from './desktopBridge';
 
 /**
- * Mobile Electron 综合门面 SDK 对象 (涵盖 23+ 个全栈移动原生能力)
+ * Mobile Electron 综合门面 SDK 对象 (涵盖 24+ 个全栈移动原生能力)
  */
 export class MobileElectron {
     public readonly client: MobileElectronClient;
@@ -86,6 +88,7 @@ export class MobileElectron {
     public readonly screen: ScreenModule;
     public readonly keyboard: KeyboardModule;
     public readonly battery: BatteryModule;
+    public readonly node: NodeModule;
     public readonly desktopBridge: DesktopBridge;
 
     constructor() {
@@ -114,6 +117,7 @@ export class MobileElectron {
         this.screen = new ScreenModule(this.client);
         this.keyboard = new KeyboardModule(this.client);
         this.battery = new BatteryModule(this.client);
+        this.node = new NodeModule(this.client);
         this.desktopBridge = createDesktopBridge(this.client);
     }
 

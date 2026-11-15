@@ -218,6 +218,77 @@ function setupAppAndWindow() {
     }
   });
 
+  // ----------------------------------------------------
+  // Node.js 22 嵌入式引擎与原生 RPC 测试
+  // ----------------------------------------------------
+  document.getElementById('btn-node-start')?.addEventListener('click', async () => {
+    log('正在启动 Node.js 独立运行时...');
+    try {
+      const status = await electron.node.start();
+      showResult('node-result-display', status);
+      log(`Node 启动指令已下发，当前状态: ${status.state}`, 's');
+      appToast(`Node.js 状态: ${status.state}`);
+    } catch (err: any) {
+      showResult('node-result-display', err.message);
+      log(`Node 启动失败: ${err.message}`, 'e');
+    }
+  });
+
+  document.getElementById('btn-node-status')?.addEventListener('click', async () => {
+    log('正在获取 Node.js 运行时状态...');
+    try {
+      const status = await electron.node.status();
+      showResult('node-result-display', status);
+      const isRunning = status.state === 'RUNNING';
+      const nodeInfo = status.nodeInfo || {};
+      log(`Node 状态: ${status.state}, ABI: ${status.abi}, Node: ${nodeInfo.version || '未知'}, PID: ${nodeInfo.pid || '无'}`, 's');
+      appToast(`Node.js: ${status.state} (${status.abi})`);
+    } catch (err: any) {
+      showResult('node-result-display', err.message);
+      log(`获取 Node 状态失败: ${err.message}`, 'e');
+    }
+  });
+
+  document.getElementById('btn-node-sysinfo')?.addEventListener('click', async () => {
+    log('调用 Node.js 执行 getSystemInfo RPC...');
+    try {
+      const res = await electron.node.invoke('getSystemInfo');
+      showResult('node-result-display', res);
+      log(`Node.js 系统信息获取成功: ${res.platform}/${res.arch}, Node ${res.nodeVersion}`, 's');
+      appToast(`Node ${res.nodeVersion} (${res.arch})`);
+    } catch (err: any) {
+      showResult('node-result-display', err.message);
+      log(`Node RPC 失败: ${err.message}`, 'e');
+    }
+  });
+
+  document.getElementById('btn-node-sha256')?.addEventListener('click', async () => {
+    const text = 'Hello Mobile Electron Node 22 - ' + Date.now();
+    log(`调用 Node.js 执行 sha256("${text}")...`);
+    try {
+      const res = await electron.node.invoke('sha256', { text });
+      showResult('node-result-display', res);
+      log(`Node.js 计算 SHA256 成功: ${res.hash}`, 's');
+      appToast('SHA256 计算成功');
+    } catch (err: any) {
+      showResult('node-result-display', err.message);
+      log(`Node SHA256 失败: ${err.message}`, 'e');
+    }
+  });
+
+  document.getElementById('btn-node-ping')?.addEventListener('click', async () => {
+    log('向 Node.js 发送 ping 双向事件...');
+    try {
+      const res = await electron.node.send('ping', { timestamp: Date.now() });
+      showResult('node-result-display', res);
+      log('Node.js 双向事件发送成功', 's');
+      appToast('Ping 事件发送成功');
+    } catch (err: any) {
+      showResult('node-result-display', err.message);
+      log(`Node.js 事件发送失败: ${err.message}`, 'e');
+    }
+  });
+
   // 外部应用协议唤醒与拉起 (URL Scheme / DeepLink)
   document.getElementById('btn-launch-douyin')?.addEventListener('click', async () => {
     const douyinScheme = 'snssdk1128://webview?url=https://iesdouyin.com/user/123';

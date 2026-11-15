@@ -348,6 +348,48 @@ export class MockEngine {
                 } as unknown as T);
             }
 
+            case 'platform.checkAlive':
+                return Promise.resolve({
+                    ok: true,
+                    code: 0,
+                    msg: '账号授权有效',
+                    data: 1
+                } as unknown as T);
+
+            // ================= 媒体发布 (Media Publish) Mock =================
+            case 'mediaPublish.capabilities':
+                return Promise.resolve({
+                    ok: true,
+                    code: 'SUCCESS',
+                    protocol: 'media-publish/1',
+                    platforms: [
+                        { platformKey: 'douyin', supportedTypes: ['dynamic', 'video', 'article'] },
+                        { platformKey: 'shipinhao', supportedTypes: ['dynamic', 'video', 'article'] },
+                        { platformKey: 'kuaishou', supportedTypes: ['dynamic', 'video', 'article'] },
+                        { platformKey: 'xiaohongshu', supportedTypes: ['dynamic', 'video', 'article'] },
+                        { platformKey: 'bilibili', supportedTypes: ['dynamic', 'video', 'article'] },
+                        { platformKey: 'toutiaohao', supportedTypes: ['dynamic', 'video', 'article'] },
+                        { platformKey: 'baijiahao', supportedTypes: ['dynamic', 'video', 'article'] },
+                        { platformKey: 'zhihu', supportedTypes: ['dynamic', 'video', 'article'] },
+                        { platformKey: 'qiehao', supportedTypes: ['dynamic', 'video', 'article'] },
+                        { platformKey: 'souhuhao', supportedTypes: ['dynamic', 'video', 'article'] },
+                        { platformKey: 'wangyihao', supportedTypes: ['dynamic', 'video', 'article'] }
+                    ]
+                } as unknown as T);
+
+            case 'mediaPublish.allowLocalMedia':
+            case 'mediaPublish.submit':
+            case 'mediaPublish.options':
+            case 'mediaPublish.read':
+            case 'mediaPublish.cancel':
+            case 'mediaPublish.resume':
+                return Promise.resolve({
+                    ok: true,
+                    code: 'SUCCESS',
+                    message: '操作成功',
+                    data: { admitted: true }
+                } as unknown as T);
+
             case 'app.getInfo':
                 return Promise.resolve({
                     appName: 'Mobile Electron Web App (Dev Mode)',
@@ -1101,6 +1143,40 @@ export class MockEngine {
             case 'app.relaunch':
                 console.info('[Mock App Relaunch] app.relaunch() called');
                 return Promise.resolve({ success: true } as unknown as T);
+
+            // ================= Node.js 运行时 Mock =================
+            case 'node.status':
+            case 'node.start':
+                return Promise.resolve({
+                    state: 'RUNNING',
+                    abi: 'arm64-v8a',
+                    nodeInfo: {
+                        status: 'ready',
+                        version: 'v22.23.2',
+                        arch: 'arm64',
+                        pid: 12345,
+                        dataDir: '/data/user/0/com.xinmeitool.qijie/files/node-data'
+                    }
+                } as unknown as T);
+
+            case 'node.invoke': {
+                const action = params?.action;
+                if (action === 'sha256') {
+                    return Promise.resolve({ input: params?.params?.text || '', algorithm: 'sha256', hash: 'mocked_hash_value' } as unknown as T);
+                }
+                if (action === 'getSystemInfo') {
+                    return Promise.resolve({
+                        nodeVersion: 'v22.23.2',
+                        arch: 'arm64',
+                        platform: 'android',
+                        pid: 12345
+                    } as unknown as T);
+                }
+                return Promise.resolve({ ok: true, mockResult: true, action } as unknown as T);
+            }
+
+            case 'node.send':
+                return Promise.resolve({ ok: true } as unknown as T);
 
             default:
                 return Promise.resolve({ success: true, mock: true } as unknown as T);
