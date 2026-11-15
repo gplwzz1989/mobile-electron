@@ -61,6 +61,9 @@ public class PlatformPlugin implements IBridgePlugin {
         this.webViewPool = webViewPool;
         this.mainActivity = mainActivity;
         this.jsBridgeEngine = jsBridgeEngine;
+        if (mainActivity != null) {
+            com.example.cookiebrowser.core.PlatformCatalog.ensureLoaded(mainActivity);
+        }
     }
 
     @Override
@@ -87,19 +90,9 @@ public class PlatformPlugin implements IBridgePlugin {
                 res.put("shellVersion", 2);
 
                 JSONArray supportedPlatforms = new JSONArray();
-                supportedPlatforms.put("shipinhao");
-                supportedPlatforms.put("douyin");
-                supportedPlatforms.put("weibo");
-                supportedPlatforms.put("wechat");
-                supportedPlatforms.put("bilibili");
-                supportedPlatforms.put("kuaishou");
-                supportedPlatforms.put("xiaohongshu");
-                supportedPlatforms.put("toutiaohao");
-                supportedPlatforms.put("baijiahao");
-                supportedPlatforms.put("zhihu");
-                supportedPlatforms.put("qiehao");
-                supportedPlatforms.put("souhuhao");
-                supportedPlatforms.put("wangyihao");
+                for (String pKey : com.example.cookiebrowser.core.PlatformCatalog.getSupportedPlatformKeys()) {
+                    supportedPlatforms.put(pKey);
+                }
                 res.put("supportedPlatforms", supportedPlatforms);
 
                 JSONArray capabilities = new JSONArray();
@@ -121,9 +114,12 @@ public class PlatformPlugin implements IBridgePlugin {
             case "execute":
             case "startAuth": {
                 JSONObject payload = params.optJSONObject("payload");
-                JSONObject taskObj = payload != null ? payload.optJSONObject("task") : null;
+                JSONObject taskObj = payload != null ? payload.optJSONObject("task") : params.optJSONObject("task");
 
                 String taskId = params.optString("taskId", "");
+                if (TextUtils.isEmpty(taskId) && payload != null) {
+                    taskId = payload.optString("taskId", payload.optString("id", ""));
+                }
                 if (TextUtils.isEmpty(taskId) && taskObj != null) {
                     taskId = taskObj.optString("id", taskObj.optString("taskId", ""));
                 }
@@ -132,11 +128,23 @@ public class PlatformPlugin implements IBridgePlugin {
                 }
 
                 String platformName = params.optString("platform", params.optString("platformKey", ""));
+                if (TextUtils.isEmpty(platformName) && payload != null) {
+                    platformName = payload.optString("platformKey", payload.optString("platform", ""));
+                }
                 if (TextUtils.isEmpty(platformName) && taskObj != null) {
                     platformName = taskObj.optString("platformKey", taskObj.optString("platform", ""));
                 }
                 if (TextUtils.isEmpty(platformName)) {
-                    platformName = "douyin";
+                    callback.error(400, "参数错误: 缺少精确 platformKey");
+                    return;
+                }
+
+                platformName = platformName.trim().toLowerCase();
+                com.example.cookiebrowser.core.PlatformCatalog.Entry platformEntry =
+                        com.example.cookiebrowser.core.PlatformCatalog.get(platformName);
+                if (platformEntry == null) {
+                    callback.error(404, "客户端能力包尚未支持平台: " + platformName);
+                    return;
                 }
 
                 String accountName = params.optString("accountName", taskObj != null ? taskObj.optString("accountName", taskObj.optString("username", "")) : "");
@@ -168,42 +176,13 @@ public class PlatformPlugin implements IBridgePlugin {
                     targetUrl = taskObj.optString("url", taskObj.optString("targetUrl", ""));
                 }
 
-                // 根据平台标识赋予默认的官方授权登录地址
+                // 严格从 PlatformCatalog 能力包目录读取官方授权入口，绝不硬编码地址或使用模糊匹配
                 if (TextUtils.isEmpty(targetUrl)) {
-                    String pLower = platformName.toLowerCase();
-                    if (pLower.contains("wechat") || pLower.contains("gongzhonghao") || pLower.contains("wechat-mp") || pLower.contains("wechat_mp") || pLower.equals("mp")) {
-                        targetUrl = "https://mp.weixin.qq.com/";
-                    } else if (pLower.contains("douyin") || pLower.contains("tiktok")) {
-                        targetUrl = "https://creator.douyin.com/";
-                    } else if (pLower.contains("kuaishou") || pLower.contains("kwai")) {
-                        targetUrl = "https://cp.kuaishou.com/profile";
-                    } else if (pLower.contains("xiaohongshu") || pLower.contains("xhs") || pLower.contains("red")) {
-                        targetUrl = "https://creator.xiaohongshu.com/login";
-                    } else if (pLower.contains("shipinhao") || pLower.contains("sph") || pLower.contains("channels") || pLower.contains("weixin") || pLower.contains("wx")) {
-                        targetUrl = "https://channels.weixin.qq.com/";
-                    } else if (pLower.contains("weibo")) {
-                        targetUrl = "https://weibo.com/login.php";
-                    } else if (pLower.contains("bilibili") || pLower.contains("bili")) {
-                        targetUrl = "https://passport.bilibili.com/login";
-                    } else if (pLower.contains("toutiao") || pLower.contains("toutiaohao")) {
-                        targetUrl = "https://mp.toutiao.com/";
-                    } else if (pLower.contains("baijia") || pLower.contains("baijiahao")) {
-                        targetUrl = "https://baijiahao.baidu.com/";
-                    } else if (pLower.contains("zhihu")) {
-                        targetUrl = "https://www.zhihu.com/signin";
-                    } else if (pLower.contains("qiehao") || pLower.contains("om.qq")) {
-                        targetUrl = "https://om.qq.com/userAuth/index";
-                    } else if (pLower.contains("souhu") || pLower.contains("sohu")) {
-                        targetUrl = "https://mp.sohu.com/";
-                    } else if (pLower.contains("wangyi") || pLower.contains("163")) {
-                        targetUrl = "https://mp.163.com/";
-                    } else if (pLower.contains("baidu")) {
-                        targetUrl = "https://www.baidu.com";
-                    } else if (pLower.contains("doubao")) {
-                        targetUrl = "https://www.doubao.com";
-                    } else {
-                        targetUrl = "https://creator.douyin.com/";
-                    }
+                    targetUrl = platformEntry.url;
+                }
+                if (TextUtils.isEmpty(targetUrl)) {
+                    callback.error(500, "平台能力包缺少入口地址配置: " + platformName);
+                    return;
                 }
 
                 long timeoutMs = params.optLong("timeoutMs", 180000);

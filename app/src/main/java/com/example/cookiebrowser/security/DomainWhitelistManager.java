@@ -228,15 +228,19 @@ public class DomainWhitelistManager {
     }
 
     public boolean isThirdPartyPlatformHost(String host) {
-        if (host == null) return false;
-        String h = host.toLowerCase();
-        return h.contains("douyin.com")
-                || h.contains("amemv.com")
-                || h.contains("tiktok.com")
-                || h.contains("weibo.com")
-                || h.contains("bilibili.com")
-                || h.contains("xiaohongshu.com")
-                || h.contains("kuaishou.com");
+        if (host == null || host.trim().isEmpty()) return false;
+        String h = host.toLowerCase().trim();
+        for (com.example.cookiebrowser.core.PlatformCatalog.Entry entry : com.example.cookiebrowser.core.PlatformCatalog.getAll()) {
+            for (String origin : entry.origins) {
+                try {
+                    String oHost = Uri.parse(origin).getHost();
+                    if (oHost != null && (h.equals(oHost) || h.endsWith("." + oHost) || oHost.endsWith("." + h))) {
+                        return true;
+                    }
+                } catch (Exception ignored) {}
+            }
+        }
+        return false;
     }
 
     public Set<String> getDesktopBridgeAllowedOriginRules() {
@@ -247,6 +251,9 @@ public class DomainWhitelistManager {
         origins.add("http://127.0.0.1:*");
         origins.add("https://127.0.0.1:*");
         origins.add("http://10.0.2.2:*");
+        origins.add("https://10.0.2.2:*");
+        origins.add("http://192.168.*:*");
+        origins.add("https://192.168.*:*");
         return origins;
     }
 

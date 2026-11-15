@@ -42,33 +42,20 @@ public class CleanSessionManager {
 
     public static List<String> getPlatformDomains(String platform, String targetUrl) {
         List<String> domains = new ArrayList<>();
-        String p = (platform != null ? platform.toLowerCase() : "");
-        if (p.contains("douyin") || p.contains("tiktok")) {
-            domains.add("douyin.com");
-            domains.add("creator.douyin.com");
-            domains.add("passport.douyin.com");
-            domains.add("amemv.com");
-            domains.add("tiktok.com");
-        } else if (p.contains("xiaohongshu") || p.contains("xhs") || p.contains("red")) {
-            domains.add("xiaohongshu.com");
-            domains.add("creator.xiaohongshu.com");
-            domains.add("edith.xiaohongshu.com");
-            domains.add("customer.xiaohongshu.com");
-        } else if (p.contains("kuaishou") || p.contains("kwai")) {
-            domains.add("kuaishou.com");
-            domains.add("cp.kuaishou.com");
-            domains.add("passport.kuaishou.com");
-            domains.add("kwai.com");
-        } else if (p.contains("shipinhao") || p.contains("sph") || p.contains("channels") || p.contains("weixin") || p.contains("wx")) {
-            domains.add("channels.weixin.qq.com");
-            domains.add("weixin.qq.com");
-            domains.add("qq.com");
-        } else if (p.contains("bilibili") || p.contains("bili")) {
-            domains.add("bilibili.com");
-            domains.add("passport.bilibili.com");
-        } else if (p.contains("weibo")) {
-            domains.add("weibo.com");
-            domains.add("sina.com.cn");
+        if (platform != null && !platform.trim().isEmpty()) {
+            List<String> origins = PlatformCatalog.getOrigins(platform);
+            for (String origin : origins) {
+                try {
+                    Uri uri = Uri.parse(origin);
+                    String host = uri.getHost();
+                    if (host != null && !host.trim().isEmpty()) {
+                        host = host.toLowerCase().trim();
+                        if (!domains.contains(host)) domains.add(host);
+                        String root = getRootDomain(host);
+                        if (!domains.contains(root)) domains.add(root);
+                    }
+                } catch (Exception ignored) {}
+            }
         }
 
         if (targetUrl != null && !targetUrl.trim().isEmpty()) {

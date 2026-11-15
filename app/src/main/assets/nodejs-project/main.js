@@ -74,7 +74,7 @@ bridge.channel.on('ping', (data) => {
   });
 });
 
-// 5. 注册平台账号真实存活检测 RPC (checkAccountAlive)
+// 5. 注册平台能力与账号真实存活检测 RPC
 let platformRuntime = null;
 function getPlatformRuntime() {
   if (!platformRuntime) {
@@ -106,6 +106,24 @@ function getPlatformRuntime() {
   }
   return platformRuntime;
 }
+
+bridge.rpc.handle('getPlatformCatalog', async () => {
+  const runtime = getPlatformRuntime();
+  return {
+    ok: true,
+    catalog: runtime?.catalog || []
+  };
+});
+
+bridge.rpc.handle('getPlatformInfo', async (params) => {
+  const runtime = getPlatformRuntime();
+  const key = (params && (params.platformKey || params.platform || ''))?.trim()?.toLowerCase();
+  const item = runtime?.catalog?.find(p => p.key === key);
+  if (!item) {
+    return { ok: false, error: '客户端能力包尚未支持平台: ' + key };
+  }
+  return { ok: true, platform: item };
+});
 
 bridge.rpc.handle('checkAccountAlive', async (params) => {
   const plat = params && (params.platform || params.platformKey || 'unknown');

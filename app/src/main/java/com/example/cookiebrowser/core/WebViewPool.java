@@ -709,20 +709,9 @@ public class WebViewPool {
 
     public static String getPlatformChineseName(String key) {
         if (key == null || key.trim().isEmpty()) return "";
-        String lower = key.trim().toLowerCase();
-        if (lower.contains("douyin") || lower.contains("tiktok")) return "抖音";
-        if (lower.contains("kuaishou") || lower.contains("kwai")) return "快手";
-        if (lower.contains("xiaohongshu") || lower.contains("xhs") || lower.contains("red")) return "小红书";
-        if (lower.contains("weibo")) return "微博";
-        if (lower.contains("bilibili") || lower.contains("bili")) return "哔哩哔哩";
-        if (lower.contains("channels") || lower.contains("weixin") || lower.contains("wx") || lower.contains("shipin") || lower.contains("sph")) return "视频号";
-        if (lower.contains("baidu")) return "百度";
-        if (lower.contains("doubao")) return "豆包";
-        if (lower.contains("zhihu")) return "知乎";
-        if (lower.contains("taobao") || lower.contains("ali")) return "淘宝";
-        if (lower.contains("jd")) return "京东";
-        if (lower.contains("pdd")) return "拼多多";
-        return key;
+        String name = PlatformCatalog.getName(key);
+        if (!TextUtils.isEmpty(name)) return name;
+        return key.trim();
     }
 
     public static String formatTabTitle(String platform, String accountName, String name, String fallbackTitle) {

@@ -194,6 +194,7 @@ public class MainActivity extends AppCompatActivity {
         // 1. 初始化框架应用配置与离线热更新管理器
         AppConfigManager.getInstance().init(this);
         HotUpdateManager.getInstance().init(this);
+        com.example.cookiebrowser.core.PlatformCatalog.ensureLoaded(this);
         AppConfig config = AppConfigManager.getInstance().getConfig();
 
         // 2. 初始化视图与原生底座
@@ -309,6 +310,8 @@ public class MainActivity extends AppCompatActivity {
             pageEngine.registerPlugin(new SessionPlugin(webViewPool));
             pageEngine.registerPlugin(new com.example.cookiebrowser.plugins.NodePlugin(MainActivity.this));
             pageEngine.registerPlugin(new com.example.cookiebrowser.plugins.MediaPublishPlugin(MainActivity.this));
+            pageEngine.registerPlugin(new com.example.cookiebrowser.plugins.TabsPlugin(webViewPool, MainActivity.this, pageEngine));
+            pageEngine.registerPlugin(new com.example.cookiebrowser.plugins.PlatformPlugin(webViewPool, MainActivity.this, pageEngine));
             targetWebView.addJavascriptInterface(pageEngine, "AndroidBridge");
         });
 
@@ -520,6 +523,9 @@ public class MainActivity extends AppCompatActivity {
                 updateCookieBadge();
                 updatePagesBadge();
                 updateSecurityIndicator(url);
+                if (com.example.cookiebrowser.security.DomainWhitelistManager.getInstance().isDesktopBridgeAllowed(url)) {
+                    view.evaluateJavascript(JsBridgeEngine.generateDesktopBridgeScript(), null);
+                }
             }
 
             @Override

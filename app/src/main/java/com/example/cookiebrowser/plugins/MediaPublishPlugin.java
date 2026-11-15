@@ -9,6 +9,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.lang.ref.WeakReference;
+import java.util.List;
 
 /**
  * 媒体发布与独立能力包原生桥接插件 (Media Publish Host Plugin)
@@ -20,6 +21,9 @@ public class MediaPublishPlugin implements IBridgePlugin {
 
     public MediaPublishPlugin(MainActivity activity) {
         this.activityRef = new WeakReference<>(activity);
+        if (activity != null) {
+            com.example.cookiebrowser.core.PlatformCatalog.ensureLoaded(activity);
+        }
     }
 
     @Override
@@ -41,16 +45,41 @@ public class MediaPublishPlugin implements IBridgePlugin {
                 res.put("code", "SUCCESS");
                 res.put("protocol", "media-publish/1");
 
+                MainActivity act = activityRef.get();
+                String clientId = "mobile-electron-" + (act != null ? act.getPackageName() : "client");
+                res.put("clientId", clientId);
+
+                JSONArray clientCaps = new JSONArray();
+                clientCaps.put("media-publish-video-input-v1");
+                clientCaps.put("media-publish-local-file-v1");
+                clientCaps.put("media-publish-article-v1");
+                res.put("clientCapabilities", clientCaps);
+
                 JSONArray platforms = new JSONArray();
-                String[] platformKeys = new String[]{
-                        "douyin", "shipinhao", "kuaishou", "xiaohongshu",
-                        "weibo", "bilibili", "toutiaohao", "baijiahao",
-                        "zhihu", "qiehao", "souhuhao", "wangyihao"
-                };
-                for (String key : platformKeys) {
+                List<com.example.cookiebrowser.core.PlatformCatalog.Entry> allEntries =
+                        com.example.cookiebrowser.core.PlatformCatalog.getAll();
+                for (com.example.cookiebrowser.core.PlatformCatalog.Entry entry : allEntries) {
                     JSONObject p = new JSONObject();
-                    p.put("platformKey", key);
-                    p.put("supportedTypes", new JSONArray().put("dynamic").put("video").put("article"));
+                    p.put("platformKey", entry.key);
+                    p.put("platformName", entry.name);
+                    p.put("availability", "available");
+
+                    JSONArray types = new JSONArray();
+                    // 对齐 media-platform 核心规范与各平台支持类型
+                    if ("wechat".equals(entry.key)) {
+                        types.put("article").put("dynamic");
+                    } else if ("bilibili".equals(entry.key)) {
+                        types.put("video");
+                    } else if ("toutiaohao".equals(entry.key) || "baijiahao".equals(entry.key) ||
+                            "zhihu".equals(entry.key) || "qiehao".equals(entry.key) ||
+                            "souhuhao".equals(entry.key) || "wangyihao".equals(entry.key)) {
+                        types.put("article");
+                    } else {
+                        // 视频与图文主流矩阵平台 (douyin, kuaishou, xiaohongshu, shipinhao, weibo)
+                        types.put("dynamic").put("video");
+                    }
+                    p.put("supportedTypes", types);
+                    p.put("contentTypes", types);
                     platforms.put(p);
                 }
                 res.put("platforms", platforms);
