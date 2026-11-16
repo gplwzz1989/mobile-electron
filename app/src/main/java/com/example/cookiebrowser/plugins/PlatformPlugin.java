@@ -216,11 +216,21 @@ public class PlatformPlugin implements IBridgePlugin {
                 mainHandler.post(() -> {
                     try {
                         if (webViewPool != null) {
-                            if (finalIsNewAuth) {
+                            // 核心安全隔离：若底层设备不支持 MULTI_PROFILE 物理隔离，严禁多标签并发共存！
+                            // 必须先优雅关闭并销毁已有全部子标签页，避免任何旧页面或后台会话渗透
+                            if (!WebViewPool.isMultiProfileSupported()) {
+                                if (mainActivity != null) {
+                                    mainActivity.closeAllSubTabsSilently();
+                                } else if (webViewPool != null) {
+                                    webViewPool.closeAllSubPagesSilently();
+                                }
+                            }
+
+                            if (finalIsNewAuth || !WebViewPool.isMultiProfileSupported()) {
                                 try {
                                     com.example.cookiebrowser.core.CleanSessionManager.purgePlatformSession(mainActivity, finalPlatformName, finalTargetUrl);
                                 } catch (Throwable t) {
-                                    Log.w(TAG, "新建授权前清理历史会话异常: " + t.getMessage());
+                                    Log.w(TAG, "授权前清理历史会话异常: " + t.getMessage());
                                 }
                             }
                             // 注意：第 1 个参数是 customUserAgent (必须传 null 才能默认走桌面 UA，禁止错传 taskId！)

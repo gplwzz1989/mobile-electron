@@ -18,6 +18,7 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Looper;
 import android.os.Bundle;
 import android.os.Message;
 import android.text.Editable;
@@ -1147,6 +1148,32 @@ public class MainActivity extends AppCompatActivity {
             renderWorkspaceTabs();
             Toast.makeText(MainActivity.this, "已关闭所有标签页面", Toast.LENGTH_SHORT).show();
         });
+    }
+
+    /**
+     * 静默关闭所有已打开的子标签页（单标签安全模式专用，不弹出 Toast）
+     */
+    public void closeAllSubTabsSilently() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            runOnUiThread(this::closeAllSubTabsSilently);
+            return;
+        }
+        if (activeSubTabId != null) {
+            if (containerActiveTabWebview != null) {
+                containerActiveTabWebview.removeAllViews();
+            }
+            activeSubTabId = null;
+        }
+
+        List<WebViewPool.ManagedPage> allPages = new ArrayList<>(webViewPool.getAllPages());
+        for (WebViewPool.ManagedPage p : allPages) {
+            if (!"main".equals(p.pageId)) {
+                webViewPool.destroyPage(p.pageId);
+            }
+        }
+
+        updateTabsBadge();
+        renderWorkspaceTabs();
     }
 
     public int getSubTabCount() {

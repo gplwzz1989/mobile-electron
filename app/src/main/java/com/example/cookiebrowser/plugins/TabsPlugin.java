@@ -201,7 +201,14 @@ public class TabsPlugin implements IBridgePlugin {
                             return;
                         }
 
-                        // 普通标签创建
+                        // 普通标签创建：若底层不支持 MULTI_PROFILE，严禁多标签并存，先清理已有子标签页
+                        if (!WebViewPool.isMultiProfileSupported()) {
+                            if (mainActivity != null) {
+                                mainActivity.closeAllSubTabsSilently();
+                            } else if (webViewPool != null) {
+                                webViewPool.closeAllSubPagesSilently();
+                            }
+                        }
                         WebViewPool.ManagedPage newPage = webViewPool.createHeadlessPage("", profile, hwConfig, url);
                         newPage.platform = params.optString("platform", "");
                         newPage.accountName = params.optString("accountName", "");

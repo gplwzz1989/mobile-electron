@@ -725,6 +725,17 @@ public class WebViewPool {
         }
     }
 
+    /**
+     * 静默关闭并彻底销毁所有非 main 的子页面，确保单会话安全模式下不存在后台残留页面
+     */
+    public synchronized void closeAllSubPagesSilently() {
+        for (ManagedPage page : new ArrayList<>(pages.values())) {
+            if (!"main".equals(page.pageId)) {
+                destroyPage(page.pageId);
+            }
+        }
+    }
+
     private void cleanOldestHeadlessPage() {
         String oldestId = null;
         long oldestTime = Long.MAX_VALUE;

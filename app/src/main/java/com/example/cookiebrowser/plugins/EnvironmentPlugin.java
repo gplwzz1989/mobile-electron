@@ -117,9 +117,26 @@ public class EnvironmentPlugin implements IBridgePlugin {
                     // 3. 在主线程创建独立 Profile WebView 实例
                     mainHandler.post(() -> {
                         try {
+                            MainActivity act = activityRef.get();
                             String profileName = "profile_" + resourceId;
+                            String targetPlatform = profile.optString("platform", envelope.optString("platform", ""));
+
+                            // 核心安全隔离：若底层设备不支持 MULTI_PROFILE 物理隔离，严禁多标签并发共存！
+                            // 必须先优雅关闭并销毁已有全部子标签页，彻底清空旧平台的残留会话缓存，杜绝数据串号
+                            if (!WebViewPool.isMultiProfileSupported()) {
+                                if (act != null) {
+                                    act.closeAllSubTabsSilently();
+                                } else if (webViewPool != null) {
+                                    webViewPool.closeAllSubPagesSilently();
+                                }
+                                android.content.Context ctx = act != null ? act : (webViewPool != null ? webViewPool.getContext() : null);
+                                if (ctx != null) {
+                                    com.example.cookiebrowser.core.CleanSessionManager.purgePlatformSession(ctx, targetPlatform, targetUrl);
+                                }
+                            }
+
                             WebViewPool.ManagedPage page = webViewPool.createHeadlessPage(customUA, profileName, hwConfig, targetUrl);
-                            page.platform = profile.optString("platform", envelope.optString("platform", ""));
+                            page.platform = targetPlatform;
                             page.accountName = profile.optString("accountName", profile.optString("username", envelope.optString("accountName", "")));
                             page.customName = profile.optString("name", envelope.optString("name", ""));
                             page.title = WebViewPool.formatTabTitle(page.platform, page.accountName, page.customName, "账号环境");
@@ -151,7 +168,6 @@ public class EnvironmentPlugin implements IBridgePlugin {
                             }
 
                             // 5. 自动切到前台展示该环境页面
-                            MainActivity act = activityRef.get();
                             if (act != null) {
                                 act.openSubTab(page.pageId);
                             } else {
