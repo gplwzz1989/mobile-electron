@@ -106,18 +106,28 @@ public class PlatformIdentityFetcher {
     }
 
     // 2. 快手
-    // 接口：POST https://cp.kuaishou.com/creator/pc/home/userInfo 或 GET https://cp.kuaishou.com/creator/pc/authority/account/current
+    // 接口 1: POST https://cp.kuaishou.com/rest/v2/creator/pc/authority/account/current
+    // 接口 2: POST https://cp.kuaishou.com/creator/pc/home/userInfo
     private static IdentityResult fetchKuaishou(String cookies) {
-        String url1 = "https://cp.kuaishou.com/creator/pc/home/userInfo";
-        String response = postJson(url1, "{}", cookies, "https://cp.kuaishou.com/");
+        String webapiId = "";
+        if (!TextUtils.isEmpty(cookies)) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:^|;\\s*)kuaishou\\.web\\.cp\\.api_ph=([^;]+)").matcher(cookies);
+            if (m.find()) webapiId = m.group(1).trim();
+        }
+
+        String url1 = "https://cp.kuaishou.com/rest/v2/creator/pc/authority/account/current";
+        String body1 = "{\"kuaishou.web.cp.api_ph\":\"" + webapiId + "\"}";
+        String response = postJson(url1, body1, cookies, "https://cp.kuaishou.com/profile");
         if (!TextUtils.isEmpty(response)) {
             IdentityResult res = parseKuaishouUser(response);
             if (res.isValid()) return res;
         }
-        String url2 = "https://cp.kuaishou.com/creator/pc/authority/account/current";
-        response = getJson(url2, cookies, "https://cp.kuaishou.com/");
+
+        String url2 = "https://cp.kuaishou.com/creator/pc/home/userInfo";
+        response = postJson(url2, "{}", cookies, "https://cp.kuaishou.com/");
         if (!TextUtils.isEmpty(response)) {
-            return parseKuaishouUser(response);
+            IdentityResult res = parseKuaishouUser(response);
+            if (res.isValid()) return res;
         }
         return new IdentityResult("", "", "");
     }
@@ -128,13 +138,25 @@ public class PlatformIdentityFetcher {
             if (json.optInt("result", -1) == 1) {
                 JSONObject data = json.optJSONObject("data");
                 if (data == null) data = json;
-                JSONObject user = data.optJSONObject("coreUserInfo");
-                if (user == null) user = data;
-                String uid = user.optString("userId", user.optString("user_id", ""));
-                String name = user.optString("userName", user.optString("user_name", user.optString("nickname", "")));
-                String avatar = user.optString("userAvatar", user.optString("avatar", ""));
+                JSONObject core = data.optJSONObject("coreUserInfo");
+
+                String uid = "";
+                if (core != null) uid = core.optString("userId", core.optString("user_id", ""));
+                if (TextUtils.isEmpty(uid)) uid = data.optString("userId", data.optString("user_id", ""));
+                if (TextUtils.isEmpty(uid)) uid = json.optString("userId", json.optString("user_id", ""));
+
+                String name = "";
+                if (core != null) name = core.optString("userName", core.optString("user_name", core.optString("nickname", "")));
+                if (TextUtils.isEmpty(name)) name = data.optString("userName", data.optString("user_name", data.optString("nickname", "")));
+                if (TextUtils.isEmpty(name)) name = json.optString("userName", json.optString("user_name", json.optString("nickname", "")));
+
+                String avatar = "";
+                if (core != null) avatar = core.optString("userAvatar", core.optString("avatar", ""));
+                if (TextUtils.isEmpty(avatar)) avatar = data.optString("userAvatar", data.optString("avatar", ""));
+                if (TextUtils.isEmpty(avatar)) avatar = json.optString("userAvatar", json.optString("avatar", ""));
+
                 if (!TextUtils.isEmpty(uid)) {
-                    return new IdentityResult(uid, name, avatar);
+                    return new IdentityResult(uid, !TextUtils.isEmpty(name) ? name : uid, avatar);
                 }
             }
         } catch (Exception ignored) {}
@@ -165,17 +187,30 @@ public class PlatformIdentityFetcher {
     }
 
     // 4. 抖音
-    // 接口：GET https://creator.douyin.com/media/user/info
+    // 接口 1: GET https://creator.douyin.com/web/api/media/user/info
+    // 接口 2: GET https://creator.douyin.com/media/user/info
     private static IdentityResult fetchDouyin(String cookies) {
-        String url = "https://creator.douyin.com/media/user/info";
-        String response = getJson(url, cookies, "https://creator.douyin.com/");
-        if (TextUtils.isEmpty(response)) return new IdentityResult("", "", "");
+        String url1 = "https://creator.douyin.com/web/api/media/user/info";
+        String response = getJson(url1, cookies, "https://creator.douyin.com/creator-micro/home");
+        if (!TextUtils.isEmpty(response)) {
+            IdentityResult res = parseDouyinUser(response);
+            if (res.isValid()) return res;
+        }
+        String url2 = "https://creator.douyin.com/media/user/info";
+        response = getJson(url2, cookies, "https://creator.douyin.com/");
+        if (!TextUtils.isEmpty(response)) {
+            return parseDouyinUser(response);
+        }
+        return new IdentityResult("", "", "");
+    }
+
+    private static IdentityResult parseDouyinUser(String response) {
         try {
             JSONObject json = new JSONObject(response);
             if (json.optInt("status_code", -1) == 0) {
                 JSONObject user = json.optJSONObject("user");
                 if (user != null) {
-                    String uid = user.optString("uid", "");
+                    String uid = user.optString("uid", user.optString("user_id", ""));
                     String name = user.optString("nickname", user.optString("name", ""));
                     String avatar = "";
                     JSONObject thumb = user.optJSONObject("avatar_thumb");
@@ -301,7 +336,14 @@ public class PlatformIdentityFetcher {
             conn.setReadTimeout(10000);
             conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
             conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36");
-            if (!TextUtils.isEmpty(referer)) conn.setRequestProperty("Referer", referer);
+            conn.setRequestProperty("X-Requested-With", "XMLHttpRequest");
+            if (!TextUtils.isEmpty(referer)) {
+                conn.setRequestProperty("Referer", referer);
+                try {
+                    java.net.URI u = java.net.URI.create(referer);
+                    conn.setRequestProperty("Origin", u.getScheme() + "://" + u.getHost());
+                } catch (Exception ignored) {}
+            }
             if (!TextUtils.isEmpty(cookies)) conn.setRequestProperty("Cookie", cookies);
             conn.setDoOutput(true);
             try (OutputStream os = conn.getOutputStream()) {
@@ -329,7 +371,14 @@ public class PlatformIdentityFetcher {
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(10000);
             conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36");
-            if (!TextUtils.isEmpty(referer)) conn.setRequestProperty("Referer", referer);
+            conn.setRequestProperty("X-Requested-With", "XMLHttpRequest");
+            if (!TextUtils.isEmpty(referer)) {
+                conn.setRequestProperty("Referer", referer);
+                try {
+                    java.net.URI u = java.net.URI.create(referer);
+                    conn.setRequestProperty("Origin", u.getScheme() + "://" + u.getHost());
+                } catch (Exception ignored) {}
+            }
             if (!TextUtils.isEmpty(cookies)) conn.setRequestProperty("Cookie", cookies);
             int code = conn.getResponseCode();
             if (code >= 200 && code < 400) {
