@@ -807,6 +807,8 @@ public class WebViewPool {
         if (TextUtils.isEmpty(cookie) || TextUtils.isEmpty(platform)) return false;
         String plat = platform.toLowerCase().trim();
         switch (plat) {
+            case "shipinhao":
+                return cookie.contains("sessionid=") || cookie.contains("wxuin=") || cookie.contains("channels.weixin.qq.com");
             case "kuaishou":
                 return cookie.contains("kuaishou.web.cp.api_ph=") || cookie.contains("userId=");
             case "wechat":
@@ -825,6 +827,12 @@ public class WebViewPool {
                 return cookie.contains("sessionid=") || cookie.contains("passport_auth_status=");
             case "zhihu":
                 return cookie.contains("z_c0=");
+            case "qiehao":
+                return cookie.contains("om_token=") || cookie.contains("uin=");
+            case "souhuhao":
+                return cookie.contains("SUV=") || cookie.contains("ppinf=");
+            case "wangyihao":
+                return cookie.contains("NTES_SESS=") || cookie.contains("P_INFO=");
             default:
                 return false;
         }

@@ -1022,117 +1022,131 @@ public class MainActivity extends AppCompatActivity {
             }
 
             if (page.webView != null) {
-                String extractJs = "(function() {" +
+                // 仅提取页面的 localStorage，不硬编码任何平台的 DOM 选择器
+                String extractStorageJs = "(function() {" +
                         "  try {" +
                         "    var s = {};" +
                         "    for(var i=0; i<localStorage.length; i++) { var k = localStorage.key(i); s[k] = localStorage.getItem(k); }" +
-                        "    var m = document.cookie.match(/(?:^|;\\s*)(?:userId|kuaishou\\.admin\\.userId|uin)=([^;]+)/);" +
-                        "    var uid = m ? decodeURIComponent(m[1]) : '';" +
-                        "    var nameEl = document.querySelector('.user-name, .header-user-name, [class*=\"userName\"], [class*=\"userInfo\"], [class*=\"user-name\"]');" +
-                        "    var name = nameEl ? nameEl.innerText.trim() : '';" +
-                        "    var avatarEl = document.querySelector('.user-avatar img, .header-user-avatar img, [class*=\"avatar\"] img');" +
-                        "    var avatar = avatarEl ? avatarEl.src : '';" +
-                        "    return JSON.stringify({ storage: s, userId: uid, name: name, avatar: avatar });" +
+                        "    return JSON.stringify({ storage: s });" +
                         "  } catch(e) { return '{}'; }" +
                         "})()";
 
-                page.webView.evaluateJavascript(extractJs, value -> {
+                // 拼装完整 Cookie Header 供官方接口鉴权使用
+                StringBuilder cookieHeaderBuilder = new StringBuilder();
+                for (String origin : origins) {
+                    String c = cm.getCookie(origin);
+                    if (!TextUtils.isEmpty(c)) {
+                        if (cookieHeaderBuilder.length() > 0) cookieHeaderBuilder.append("; ");
+                        cookieHeaderBuilder.append(c);
+                    }
+                }
+                if (!TextUtils.isEmpty(currentUrl)) {
+                    String c = cm.getCookie(currentUrl);
+                    if (!TextUtils.isEmpty(c)) {
+                        if (cookieHeaderBuilder.length() > 0) cookieHeaderBuilder.append("; ");
+                        cookieHeaderBuilder.append(c);
+                    }
+                }
+                final String allCookieHeader = cookieHeaderBuilder.toString();
+
+                page.webView.evaluateJavascript(extractStorageJs, value -> {
+                    org.json.JSONObject storageObj = new org.json.JSONObject();
                     try {
-                        org.json.JSONObject extracted = new org.json.JSONObject();
                         if (value != null && !value.equals("null")) {
                             String cleaned = value;
                             if (cleaned.startsWith("\"") && cleaned.endsWith("\"")) {
                                 cleaned = cleaned.substring(1, cleaned.length() - 1).replace("\\\"", "\"").replace("\\\\", "\\");
                             }
-                            try { extracted = new org.json.JSONObject(cleaned); } catch (Exception ignored) {}
-                        }
-
-                        String extractedUid = extracted.optString("userId", "");
-                        if (TextUtils.isEmpty(extractedUid) && !TextUtils.isEmpty(finalExpectedUserId)) {
-                            extractedUid = finalExpectedUserId;
-                        }
-                        if (TextUtils.isEmpty(extractedUid)) {
-                            for (int i = 0; i < cookiesArr.length(); i++) {
-                                org.json.JSONObject c = cookiesArr.optJSONObject(i);
-                                if (c != null && "userId".equalsIgnoreCase(c.optString("name"))) {
-                                    extractedUid = c.optString("value");
-                                    break;
-                                }
+                            org.json.JSONObject extracted = new org.json.JSONObject(cleaned);
+                            if (!origins.isEmpty() && extracted.has("storage")) {
+                                storageObj.put(origins.get(0), extracted.optJSONObject("storage"));
                             }
                         }
-                        if (TextUtils.isEmpty(extractedUid)) {
-                            extractedUid = "user_" + Math.abs(finalTaskId.hashCode());
+                    } catch (Exception ignored) {}
+
+                    // 在后台线程发起 media-platform 官方接口真实身份拉取，严禁阻塞主线程
+                    new Thread(() -> {
+                        try {
+                            com.example.cookiebrowser.core.PlatformIdentityFetcher.IdentityResult identityRes =
+                                    com.example.cookiebrowser.core.PlatformIdentityFetcher.fetchIdentity(finalPlatformKey, allCookieHeader);
+
+                            runOnUiThread(() -> {
+                                // 强阻断红线：未取得平台官方真实身份标识，坚决按授权未完成阻断，绝不伪造假数据
+                                if (identityRes == null || !identityRes.isValid()) {
+                                    Log.w("MainActivity", "平台授权未完成：未从官方接口取得平台真实用户ID [" + finalPlatformKey + "]");
+                                    if (manual) {
+                                        android.widget.Toast.makeText(MainActivity.this, "未能获取到" + com.example.cookiebrowser.core.PlatformCatalog.getName(finalPlatformKey) + "登录身份，请确认是否已完成扫码登录。", android.widget.Toast.LENGTH_LONG).show();
+                                    }
+                                    return;
+                                }
+
+                                // 身份防串号校验：若原账号指定了期望 UID，且提取到的真实 UID 与期望 UID 不一致，坚决阻断
+                                if (!TextUtils.isEmpty(finalExpectedUserId) && !finalExpectedUserId.equalsIgnoreCase(identityRes.platformUserId)) {
+                                    Log.w("MainActivity", "账号身份不匹配，原账号UID: " + finalExpectedUserId + ", 提取真实UID: " + identityRes.platformUserId + "，放弃同步以防串号");
+                                    if (manual) {
+                                        android.widget.Toast.makeText(MainActivity.this, "当前登录账号与原账号不一致，请使用原账号重新授权。", android.widget.Toast.LENGTH_LONG).show();
+                                    }
+                                    return;
+                                }
+
+                                try {
+                                    org.json.JSONObject identity = new org.json.JSONObject();
+                                    identity.put("platformUserId", identityRes.platformUserId);
+                                    identity.put("name", !TextUtils.isEmpty(identityRes.name) ? identityRes.name : identityRes.platformUserId);
+                                    identity.put("avatar", identityRes.avatar);
+
+                                    org.json.JSONObject platformObj = new org.json.JSONObject();
+                                    platformObj.put("key", finalPlatformKey);
+                                    platformObj.put("url", entry != null ? entry.url : currentUrl);
+                                    org.json.JSONArray originsArr = new org.json.JSONArray();
+                                    for (String o : origins) originsArr.put(o);
+                                    platformObj.put("origins", originsArr);
+
+                                    org.json.JSONObject resultData = new org.json.JSONObject();
+                                    resultData.put("operationId", finalTaskId);
+                                    resultData.put("outcome", "valid");
+                                    resultData.put("platform", platformObj);
+                                    resultData.put("identity", identity);
+                                    resultData.put("packageVersion", "0.4.4");
+                                    resultData.put("cookies", cookiesArr);
+                                    resultData.put("storage", storageObj);
+
+                                    String targetAccountId = !TextUtils.isEmpty(page.accountId) ? page.accountId : (page.authConfig != null ? page.authConfig.optString("accountId", "") : "");
+
+                                    // 向 SaaS 主控制台广播 authorization:saved
+                                    org.json.JSONObject authSavedPayload = new org.json.JSONObject();
+                                    authSavedPayload.put("type", "platform");
+                                    authSavedPayload.put("manual", manual);
+                                    authSavedPayload.put("tabId", page.pageId);
+                                    authSavedPayload.put("accountId", targetAccountId);
+                                    authSavedPayload.put("name", identityRes.name);
+                                    authSavedPayload.put("platformKey", finalPlatformKey);
+                                    authSavedPayload.put("url", currentUrl);
+                                    authSavedPayload.put("identity", identity);
+                                    authSavedPayload.put("cookies", cookiesArr);
+                                    authSavedPayload.put("storage", storageObj);
+                                    authSavedPayload.put("timestamp", System.currentTimeMillis());
+
+                                    if (bridgeEngine != null) {
+                                        bridgeEngine.broadcastEvent("authorization:saved", authSavedPayload);
+                                        Log.i("MainActivity", "Successfully broadcasted authorization:saved for platform: " + finalPlatformKey + ", UID: " + identityRes.platformUserId);
+                                    }
+                                    page.hasPushedAuthUpdate = true;
+
+                                    if (mainPlatformPlugin != null && mainPlatformPlugin.hasPendingTask(finalTaskId)) {
+                                        mainPlatformPlugin.completePlatformTask(finalTaskId, resultData, page.pageId, finalEnvId);
+                                        android.widget.Toast.makeText(MainActivity.this, "平台授权已完成，正在保存并同步账号…", android.widget.Toast.LENGTH_SHORT).show();
+                                    } else if (manual) {
+                                        android.widget.Toast.makeText(MainActivity.this, "账号信息已保存并同步！", android.widget.Toast.LENGTH_SHORT).show();
+                                    }
+                                } catch (Exception e) {
+                                    Log.e("MainActivity", "构造平台授权结果失败: " + e.getMessage(), e);
+                                }
+                            });
+                        } catch (Exception e) {
+                            Log.e("MainActivity", "拉取平台身份后台异常: " + e.getMessage(), e);
                         }
-
-                        String nick = extracted.optString("name", "");
-                        if (TextUtils.isEmpty(nick)) {
-                            nick = !TextUtils.isEmpty(page.accountName) ? page.accountName : (com.example.cookiebrowser.core.PlatformCatalog.getName(finalPlatformKey) + "用户");
-                        }
-                        String avatar = extracted.optString("avatar", "");
-
-                        org.json.JSONObject identity = new org.json.JSONObject();
-                        identity.put("platformUserId", extractedUid);
-                        identity.put("name", nick);
-                        identity.put("avatar", avatar);
-
-                        org.json.JSONObject platformObj = new org.json.JSONObject();
-                        platformObj.put("key", finalPlatformKey);
-                        platformObj.put("url", entry != null ? entry.url : currentUrl);
-                        org.json.JSONArray originsArr = new org.json.JSONArray();
-                        for (String o : origins) originsArr.put(o);
-                        platformObj.put("origins", originsArr);
-
-                        org.json.JSONObject storageObj = new org.json.JSONObject();
-                        if (!origins.isEmpty() && extracted.has("storage")) {
-                            storageObj.put(origins.get(0), extracted.optJSONObject("storage"));
-                        }
-
-                        org.json.JSONObject resultData = new org.json.JSONObject();
-                        resultData.put("operationId", finalTaskId);
-                        resultData.put("outcome", "valid");
-                        resultData.put("platform", platformObj);
-                        resultData.put("identity", identity);
-                        resultData.put("packageVersion", "0.4.4");
-                        resultData.put("cookies", cookiesArr);
-                        resultData.put("storage", storageObj);
-
-                        String targetAccountId = !TextUtils.isEmpty(page.accountId) ? page.accountId : (page.authConfig != null ? page.authConfig.optString("accountId", "") : "");
-
-                        // 身份防串号校验：若原账号指定了期望 UID，且提取到的非空 UID 与期望 UID 不一致，则放弃本次同步以防串号
-                        if (!TextUtils.isEmpty(finalExpectedUserId) && !TextUtils.isEmpty(extractedUid) && !finalExpectedUserId.equalsIgnoreCase(extractedUid)) {
-                            Log.w("MainActivity", "账号身份不匹配，原账号UID: " + finalExpectedUserId + ", 提取UID: " + extractedUid + "，放弃同步以防串号");
-                            return;
-                        }
-
-                        // 核心：向 SaaS 主控制台广播 authorization:saved（对齐桌面端 session-observer 规范）
-                        org.json.JSONObject authSavedPayload = new org.json.JSONObject();
-                        authSavedPayload.put("type", "platform");
-                        authSavedPayload.put("manual", manual);
-                        authSavedPayload.put("tabId", page.pageId);
-                        authSavedPayload.put("accountId", targetAccountId);
-                        authSavedPayload.put("name", !TextUtils.isEmpty(page.customName) ? page.customName : page.accountName);
-                        authSavedPayload.put("platformKey", finalPlatformKey);
-                        authSavedPayload.put("url", currentUrl);
-                        authSavedPayload.put("identity", identity);
-                        authSavedPayload.put("cookies", cookiesArr);
-                        authSavedPayload.put("storage", storageObj);
-                        authSavedPayload.put("timestamp", System.currentTimeMillis());
-
-                        if (bridgeEngine != null) {
-                            bridgeEngine.broadcastEvent("authorization:saved", authSavedPayload);
-                            Log.i("MainActivity", "Successfully broadcasted authorization:saved for platform: " + finalPlatformKey + ", account: " + targetAccountId);
-                        }
-                        page.hasPushedAuthUpdate = true;
-
-                        if (mainPlatformPlugin != null && mainPlatformPlugin.hasPendingTask(finalTaskId)) {
-                            mainPlatformPlugin.completePlatformTask(finalTaskId, resultData, page.pageId, finalEnvId);
-                            android.widget.Toast.makeText(MainActivity.this, "平台授权已完成，正在保存并同步账号…", android.widget.Toast.LENGTH_SHORT).show();
-                        } else if (manual) {
-                            android.widget.Toast.makeText(MainActivity.this, "账号信息已保存并同步！", android.widget.Toast.LENGTH_SHORT).show();
-                        }
-                    } catch (Exception e) {
-                        Log.e("MainActivity", "构造平台授权结果失败: " + e.getMessage(), e);
-                    }
+                    }).start();
                 });
             }
         } catch (Exception e) {
