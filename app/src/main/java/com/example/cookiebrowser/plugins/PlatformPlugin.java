@@ -57,6 +57,10 @@ public class PlatformPlugin implements IBridgePlugin {
 
     private final Map<String, TaskInfo> taskRegistry = new ConcurrentHashMap<>();
 
+    public boolean hasPendingTask(String taskId) {
+        return !TextUtils.isEmpty(taskId) && taskRegistry.containsKey(taskId);
+    }
+
     public PlatformPlugin(WebViewPool webViewPool, MainActivity mainActivity, JsBridgeEngine jsBridgeEngine) {
         this.webViewPool = webViewPool;
         this.mainActivity = mainActivity;

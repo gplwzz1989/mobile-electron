@@ -92,7 +92,9 @@ public class WebViewPool {
         public String accountName = "";
         public String customName = "";
         public String authType = "";
+        public String accountId = "";
         public String websiteAccountId = "";
+        public boolean hasPushedAuthUpdate = false;
         public boolean showSaveButton = false;
         public org.json.JSONObject authConfig = null;
 
@@ -420,6 +422,17 @@ public class WebViewPool {
                             platformAuthDetectedListener.onPlatformAuthDetected(p);
                         }
                     } catch (Throwable ignored) {}
+                }
+
+                // 账号环境生命周期自动更新观察器（与 PC 端 attachAccountSessionObserver 保持完全一致）
+                // 页面加载完成后 1.5 秒延时，触发一次凭据提取与会话状态推送
+                if (p != null && !p.hasPushedAuthUpdate && ("platform".equals(p.authType) || "custom".equals(p.authType))) {
+                    view.postDelayed(() -> {
+                        if (p.hasPushedAuthUpdate || p.webView == null) return;
+                        if (platformAuthDetectedListener != null) {
+                            platformAuthDetectedListener.onPlatformAuthDetected(p);
+                        }
+                    }, 1500);
                 }
             }
         });

@@ -141,6 +141,25 @@ public class EnvironmentPlugin implements IBridgePlugin {
                             page.customName = profile.optString("name", envelope.optString("name", ""));
                             page.title = WebViewPool.formatTabTitle(page.platform, page.accountName, page.customName, "账号环境");
 
+                            // 关联账号身份与会话观察属性（对齐桌面端 session-observer 规范）
+                            boolean isWebsite = "website".equalsIgnoreCase(targetPlatform) || targetUrl.contains("website");
+                            page.authType = isWebsite ? "custom" : "platform";
+                            page.accountId = resourceId;
+                            page.websiteAccountId = isWebsite ? resourceId : "";
+                            page.hasPushedAuthUpdate = false;
+
+                            JSONObject authCfg = new JSONObject();
+                            authCfg.put("type", page.authType);
+                            authCfg.put("accountId", resourceId);
+                            if (isWebsite) {
+                                authCfg.put("websiteAccountId", resourceId);
+                            }
+                            authCfg.put("platformKey", targetPlatform);
+                            authCfg.put("platform", targetPlatform);
+                            authCfg.put("expectedUserId", profile.optString("platformUserId", profile.optString("uid", envelope.optString("platformUserId", ""))));
+                            authCfg.put("accountName", page.accountName);
+                            page.authConfig = authCfg;
+
                             // 4. 恢复并写入账号隔离 Cookie (若有)
                             JSONArray cookies = profile.optJSONArray("cookies");
                             JSONObject session = profile.optJSONObject("session");
