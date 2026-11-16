@@ -21,6 +21,18 @@ public class CleanSessionManager {
 
     private static final String TAG = "CleanSessionManager";
 
+    private static final String[][] PLATFORM_CRITICAL_COOKIES = new String[][]{
+            {"kuaishou", "kuaishou.web.cp.api_ph", "userId", "bUserId", "kwssectoken", "kwscode", "did", "kwfv1"},
+            {"wechat", "slave_user", "slave_sid", "data_bizuin", "bizuin"},
+            {"weibo", "SUB", "SUBP", "SSOLoginState", "ALF"},
+            {"douyin", "sessionid", "sessionid_ss", "sid_tt", "passport_csrf_token"},
+            {"xiaohongshu", "web_session", "customerClientId"},
+            {"bilibili", "SESSDATA", "bili_jct", "DedeUserID", "DedeUserID__ckMd5"},
+            {"baijiahao", "BDUSS", "BDUSS_BFESS", "BAIDUID", "BAIDUID_BFESS"},
+            {"toutiaohao", "sessionid", "sessionid_ss", "passport_auth_status"},
+            {"zhihu", "z_c0", "d_c0"}
+    };
+
     /**
      * 抹除目标平台或网址的所有历史登录 Cookie 与本地存储数据
      */
@@ -32,7 +44,7 @@ public class CleanSessionManager {
         Log.i(TAG, "Starting clean session purge for platform [" + platform + "] domains: " + domains);
 
         // 1. 尝试直接清理 SQLite Cookies 数据库中的对应域名记录，并通知 CookieManager 同步失效
-        purgeSqliteAndCookieManager(context, domains);
+        purgeSqliteAndCookieManager(context, platform, domains, targetUrl);
 
         // 2. 清理 WebStorage (LocalStorage / IndexedDB / Web SQL)
         purgeWebStorage(domains);
@@ -92,7 +104,7 @@ public class CleanSessionManager {
         return true;
     }
 
-    private static void purgeSqliteAndCookieManager(Context context, List<String> domains) {
+    private static void purgeSqliteAndCookieManager(Context context, String platform, List<String> domains, String targetUrl) {
         CookieManager cm = CookieManager.getInstance();
 
         // 1. 通过 SQLite 深度扫描定位所有包含该域名的 Cookie 实体（含子域与深层 Path）
@@ -144,31 +156,75 @@ public class CleanSessionManager {
             }
         }
 
-        // 2. 双重兜底：针对各个域名的常见 URL，通过 CookieManager.getCookie 遍历抹除
+        // 2. 收集需要清理的全部 URL（包含入口网址、官方 Origins 与常见根子域名）
+        List<String> purgeUrls = new ArrayList<>();
+        if (targetUrl != null && !targetUrl.trim().isEmpty()) {
+            purgeUrls.add(targetUrl.trim());
+        }
+        if (platform != null && !platform.trim().isEmpty()) {
+            List<String> origins = PlatformCatalog.getOrigins(platform);
+            for (String o : origins) {
+                if (!purgeUrls.contains(o)) purgeUrls.add(o);
+            }
+        }
         for (String domain : domains) {
             if (!isSafeToPurge(domain)) continue;
             String cleanHost = domain.startsWith(".") ? domain.substring(1) : domain;
-            String[] urls = new String[]{
-                    "https://" + cleanHost + "/",
-                    "https://www." + cleanHost + "/",
-                    "http://" + cleanHost + "/"
-            };
-            for (String u : urls) {
-                try {
-                    String existing = cm.getCookie(u);
-                    if (existing != null && !existing.isEmpty()) {
-                        String[] pairs = existing.split(";");
-                        for (String pair : pairs) {
-                            String[] kv = pair.split("=");
-                            if (kv.length > 0) {
-                                String name = kv[0].trim();
+            String u1 = "https://" + cleanHost + "/";
+            String u2 = "https://www." + cleanHost + "/";
+            String u3 = "http://" + cleanHost + "/";
+            if (!purgeUrls.contains(u1)) purgeUrls.add(u1);
+            if (!purgeUrls.contains(u2)) purgeUrls.add(u2);
+            if (!purgeUrls.contains(u3)) purgeUrls.add(u3);
+            if (cleanHost.contains("kuaishou") && !cleanHost.startsWith("cp.")) {
+                String uCp = "https://cp." + cleanHost + "/";
+                if (!purgeUrls.contains(uCp)) purgeUrls.add(uCp);
+            }
+        }
+
+        // 3. 遍历 purgeUrls 进行精准删除
+        for (String u : purgeUrls) {
+            try {
+                String existing = cm.getCookie(u);
+                if (existing != null && !existing.isEmpty()) {
+                    String[] pairs = existing.split(";");
+                    for (String pair : pairs) {
+                        String[] kv = pair.split("=");
+                        if (kv.length > 0) {
+                            String name = kv[0].trim();
+                            for (String domain : domains) {
+                                String cleanHost = domain.startsWith(".") ? domain.substring(1) : domain;
                                 cm.setCookie(u, name + "=; Domain=." + cleanHost + "; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT");
                                 cm.setCookie(u, name + "=; Domain=" + cleanHost + "; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT");
-                                cm.setCookie(u, name + "=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT");
                             }
+                            cm.setCookie(u, name + "=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT");
                         }
                     }
-                } catch (Throwable ignored) {}
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        // 4. 对关键认证字段进行强力覆写清空保底 (防止 HttpOnly 或特殊域未能通过 getCookie 列出)
+        List<String> criticalKeys = new ArrayList<>();
+        if (platform != null) {
+            String platLower = platform.toLowerCase().trim();
+            for (String[] mapping : PLATFORM_CRITICAL_COOKIES) {
+                if (mapping[0].equalsIgnoreCase(platLower)) {
+                    for (int i = 1; i < mapping.length; i++) {
+                        criticalKeys.add(mapping[i]);
+                    }
+                    break;
+                }
+            }
+        }
+        for (String u : purgeUrls) {
+            for (String key : criticalKeys) {
+                for (String domain : domains) {
+                    String cleanHost = domain.startsWith(".") ? domain.substring(1) : domain;
+                    cm.setCookie(u, key + "=; Domain=." + cleanHost + "; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT");
+                    cm.setCookie(u, key + "=; Domain=" + cleanHost + "; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT");
+                }
+                cm.setCookie(u, key + "=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT");
             }
         }
         cm.flush();

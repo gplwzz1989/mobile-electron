@@ -32,6 +32,7 @@ public class TlsInterceptController {
     private static volatile TlsInterceptController instance;
 
     private final Context context;
+    private WebViewPool webViewPool;
     private boolean isInitialized = false;
     private int localProxyPort = 0;
     private boolean isProxyOverrideActive = false;
@@ -39,6 +40,17 @@ public class TlsInterceptController {
 
     private TlsInterceptController(Context context) {
         this.context = context.getApplicationContext();
+    }
+
+    public void setWebViewPool(WebViewPool webViewPool) {
+        this.webViewPool = webViewPool;
+    }
+
+    public CookieManager getProfileCookieManager(String profileName) {
+        if (webViewPool != null) {
+            return webViewPool.getCookieManager(profileName);
+        }
+        return CookieManager.getInstance();
     }
 
     public static TlsInterceptController getInstance(Context context) {
@@ -178,7 +190,7 @@ public class TlsInterceptController {
     ) {
         try {
             // 1. 同步当前 Profile 分区下的 Cookie
-            CookieManager cm = CookieManager.getInstance();
+            CookieManager cm = getProfileCookieManager(profileName);
             String currentCookies = cm.getCookie(url);
             if (currentCookies != null && !currentCookies.trim().isEmpty() && !headers.containsKey("Cookie") && !headers.containsKey("cookie")) {
                 headers.put("Cookie", currentCookies.trim());

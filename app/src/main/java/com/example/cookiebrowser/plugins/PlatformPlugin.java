@@ -37,7 +37,7 @@ public class PlatformPlugin implements IBridgePlugin {
         final String platform;
         final String action;
         final String profileId;
-        String status; // RUNNING, SUCCESS, FAILED, CANCELLED
+        String status; // running, completed, failed, cancelled
         int progress;
         JSONObject result;
         final long createdAt;
@@ -48,10 +48,10 @@ public class PlatformPlugin implements IBridgePlugin {
             this.platform = platform;
             this.action = action;
             this.profileId = profileId;
-            this.status = "RUNNING";
+            this.status = "running";
             this.progress = 0;
             this.createdAt = System.currentTimeMillis();
-            this.expiresAt = this.createdAt + (timeoutMs > 0 ? timeoutMs : 120000);
+            this.expiresAt = this.createdAt + (timeoutMs > 0 ? timeoutMs : 180000);
         }
     }
 
@@ -154,18 +154,33 @@ public class PlatformPlugin implements IBridgePlugin {
                     taskAction = taskObj.optString("mode", taskAction);
                 }
 
+                boolean isNewAuth = "authorize".equalsIgnoreCase(taskAction);
+
                 // 物理隔离 Profile 分区计算：
-                // 1. 若为创建新账号 (mode == authorize) 或未绑定已有账号，分配专属的全新物理 Profile ("auth_" + taskId)，确保 100% 干净会话，绝对不读取已授权账号的残留 Cookie。
-                // 2. 若为重新授权或校验已有账号 (mode == reauthorize / check)，若提供了 accountId 则隔离在对应账号的 profile_ 目录下。
+                // 1. 若前端指定了所属环境 environmentId，优先挂载对应环境分区 profile_{environmentId}，保证指纹与隔离环境生效；
+                // 2. 若为重新授权/检测已有账号，挂载该账号专属目录 profile_{accountId}；
+                // 3. 若为未绑定环境的新建授权，分配全新专属物理 Profile ("auth_" + taskId)，确保 100% 干净会话，绝对不读取已授权账号的残留 Cookie。
+                String envId = extractCleanId(taskObj, "environmentId");
+                if (TextUtils.isEmpty(envId)) envId = extractCleanId(payload, "resourceId");
+                if (TextUtils.isEmpty(envId)) envId = extractCleanId(params, "environmentId");
+
+                String accountId = extractCleanId(taskObj, "accountId");
+                if (TextUtils.isEmpty(accountId)) accountId = extractCleanId(payload, "accountId");
+                if (TextUtils.isEmpty(accountId)) accountId = extractCleanId(params, "accountId");
+
                 String profileId = null;
-                if ("authorize".equalsIgnoreCase(taskAction)) {
+                if (isNewAuth && TextUtils.isEmpty(envId)) {
+                    // 新建账号且无环境：强制全新隔离分区
                     profileId = "auth_" + taskId;
-                } else if (taskObj != null && taskObj.has("accountId") && !TextUtils.isEmpty(taskObj.optString("accountId"))) {
-                    profileId = "profile_" + taskObj.optString("accountId");
-                } else if (taskObj != null && taskObj.has("environmentId") && !TextUtils.isEmpty(taskObj.optString("environmentId"))) {
-                    profileId = "profile_" + taskObj.optString("environmentId");
+                } else if (!TextUtils.isEmpty(envId)) {
+                    profileId = "profile_" + envId;
+                } else if (!TextUtils.isEmpty(accountId)) {
+                    profileId = "profile_" + accountId;
                 } else {
-                    profileId = params.optString("profileId", params.optString("profile", ""));
+                    profileId = extractCleanId(params, "profileId");
+                    if (TextUtils.isEmpty(profileId)) {
+                        profileId = extractCleanId(params, "profile");
+                    }
                     if (TextUtils.isEmpty(profileId)) {
                         profileId = "auth_" + taskId;
                     }
@@ -197,9 +212,17 @@ public class PlatformPlugin implements IBridgePlugin {
                 final String finalAccountName = accountName;
                 final String finalTaskName = taskName;
                 final org.json.JSONObject finalTaskObj = taskObj;
+                final boolean finalIsNewAuth = isNewAuth;
                 mainHandler.post(() -> {
                     try {
                         if (webViewPool != null) {
+                            if (finalIsNewAuth) {
+                                try {
+                                    com.example.cookiebrowser.core.CleanSessionManager.purgePlatformSession(mainActivity, finalPlatformName, finalTargetUrl);
+                                } catch (Throwable t) {
+                                    Log.w(TAG, "新建授权前清理历史会话异常: " + t.getMessage());
+                                }
+                            }
                             // 注意：第 1 个参数是 customUserAgent (必须传 null 才能默认走桌面 UA，禁止错传 taskId！)
                             WebViewPool.ManagedPage page = webViewPool.createHeadlessPage(null, finalProfileId, null, finalTargetUrl);
                             page.platform = finalPlatformName;
@@ -224,7 +247,7 @@ public class PlatformPlugin implements IBridgePlugin {
                 res.put("ok", true);
                 res.put("code", "SUCCESS");
                 res.put("taskId", taskId);
-                res.put("status", "RUNNING");
+                res.put("status", "running");
                 res.put("platform", platformName);
                 res.put("url", targetUrl);
                 res.put("message", "平台授权任务已就绪启动");
@@ -246,19 +269,19 @@ public class PlatformPlugin implements IBridgePlugin {
                     fallbackRes.put("ok", true);
                     fallbackRes.put("code", "SUCCESS");
                     fallbackRes.put("taskId", taskId);
-                    fallbackRes.put("status", "RUNNING");
+                    fallbackRes.put("status", "running");
                     fallbackRes.put("progress", 50);
                     callback.success(fallbackRes);
                     return;
                 }
 
                 // 检查是否超时
-                if ("RUNNING".equals(task.status) && System.currentTimeMillis() > task.expiresAt) {
-                    task.status = "FAILED";
+                if ("running".equalsIgnoreCase(task.status) && System.currentTimeMillis() > task.expiresAt) {
+                    task.status = "failed";
                 }
 
                 JSONObject res = new JSONObject();
-                res.put("ok", !"FAILED".equals(task.status));
+                res.put("ok", !"failed".equalsIgnoreCase(task.status));
                 res.put("code", "SUCCESS");
                 res.put("taskId", task.taskId);
                 res.put("platform", task.platform);
@@ -285,7 +308,7 @@ public class PlatformPlugin implements IBridgePlugin {
                 res.put("ok", true);
                 res.put("code", "SUCCESS");
                 res.put("taskId", taskId);
-                res.put("status", "CANCELLED");
+                res.put("status", "cancelled");
                 res.put("message", "任务已成功终止并释放资源");
                 callback.success(res);
                 break;
@@ -299,7 +322,7 @@ public class PlatformPlugin implements IBridgePlugin {
 
                 TaskInfo task = taskRegistry.get(taskId);
                 if (task != null) {
-                    task.status = "SUCCESS";
+                    task.status = "completed";
                     task.progress = 100;
                     task.result = resultData;
                 }
@@ -309,9 +332,16 @@ public class PlatformPlugin implements IBridgePlugin {
                     try {
                         JSONObject ev = new JSONObject();
                         ev.put("taskId", taskId);
-                        ev.put("status", "SUCCESS");
-                        ev.put("result", resultData);
-                        ev.put("timestamp", System.currentTimeMillis());
+                        ev.put("type", "platform:authorize");
+                        ev.put("ok", true);
+                        ev.put("status", "completed");
+
+                        JSONObject data = new JSONObject();
+                        data.put("outcome", "valid");
+                        data.put("tabId", "");
+                        data.put("result", resultData);
+                        ev.put("data", data);
+
                         jsBridgeEngine.broadcastEvent("tasks:completed", ev);
 
                         JSONObject authEv = new JSONObject();
@@ -383,5 +413,46 @@ public class PlatformPlugin implements IBridgePlugin {
                 callback.error(404, "PlatformPlugin 未知操作动作: " + action);
                 break;
         }
+    }
+
+    /**
+     * 主动完成平台授权任务并派发标准 tasks:completed 事件 (对齐 PC 端 TaskGateway 契约)
+     */
+    public void completePlatformTask(String taskId, JSONObject resultData, String tabId, String environmentId) {
+        TaskInfo task = taskRegistry.get(taskId);
+        if (task != null) {
+            task.status = "completed";
+            task.progress = 100;
+            task.result = resultData;
+        }
+
+        if (jsBridgeEngine != null) {
+            try {
+                JSONObject ev = new JSONObject();
+                ev.put("taskId", taskId);
+                ev.put("type", "platform:authorize");
+                ev.put("ok", true);
+                ev.put("status", "completed");
+
+                JSONObject data = new JSONObject();
+                data.put("outcome", "valid");
+                data.put("tabId", tabId != null ? tabId : "");
+                data.put("environmentId", environmentId != null ? environmentId : "");
+                data.put("result", resultData);
+                ev.put("data", data);
+
+                jsBridgeEngine.broadcastEvent("tasks:completed", ev);
+                Log.i(TAG, "Successfully broadcasted tasks:completed for task: " + taskId);
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to broadcast tasks:completed: " + e.getMessage());
+            }
+        }
+    }
+
+    private static String extractCleanId(JSONObject obj, String key) {
+        if (obj == null || obj.isNull(key)) return "";
+        String val = obj.optString(key, "").trim();
+        if ("null".equalsIgnoreCase(val) || "undefined".equalsIgnoreCase(val)) return "";
+        return val;
     }
 }

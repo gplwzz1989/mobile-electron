@@ -60,6 +60,16 @@ public class WebViewPool {
         this.pagesListChangedListener = listener;
     }
 
+    public interface OnPlatformAuthDetectedListener {
+        void onPlatformAuthDetected(ManagedPage page);
+    }
+
+    private OnPlatformAuthDetectedListener platformAuthDetectedListener;
+
+    public void setOnPlatformAuthDetectedListener(OnPlatformAuthDetectedListener listener) {
+        this.platformAuthDetectedListener = listener;
+    }
+
     public interface OnActivePageChangedListener {
         void onPageChanged(ManagedPage newActivePage);
     }
@@ -128,6 +138,9 @@ public class WebViewPool {
         this.assetLoader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(context))
                 .build();
+        try {
+            com.example.cookiebrowser.net.TlsInterceptController.getInstance(context).setWebViewPool(this);
+        } catch (Throwable ignored) {}
     }
 
     public WebViewAssetLoader getAssetLoader() {
@@ -263,6 +276,13 @@ public class WebViewPool {
             }
         } else if (!isMultiProfileSupported() && !targetProfile.equalsIgnoreCase("default")) {
             Log.w(TAG, "Device system WebView does not support MULTI_PROFILE. Running in emulated session mode.");
+            if (targetProfile.startsWith("auth_") && initialUrl != null && !initialUrl.trim().isEmpty()) {
+                try {
+                    CleanSessionManager.purgePlatformSession(context, null, initialUrl);
+                } catch (Throwable t) {
+                    Log.w(TAG, "Failed to purge emulated clean session: " + t.getMessage());
+                }
+            }
         }
 
         // 2. 硬件参数与设备指纹注入：在 DocumentStart 阶段预先注入 Stealth 伪装脚本
@@ -273,6 +293,9 @@ public class WebViewPool {
             try {
                 WebViewCompat.addDocumentStartJavaScript(webView, polyfillScript, Collections.singleton("*"));
                 WebViewCompat.addDocumentStartJavaScript(webView, stealthScript, Collections.singleton("*"));
+                if (targetProfile.startsWith("auth_")) {
+                    WebViewCompat.addDocumentStartJavaScript(webView, "(function(){ try { sessionStorage.clear(); localStorage.clear(); } catch(e){} })();", Collections.singleton("*"));
+                }
                 java.util.Set<String> allowedOrigins = com.example.cookiebrowser.security.DomainWhitelistManager.getInstance().getDesktopBridgeAllowedOriginRules();
                 WebViewCompat.addDocumentStartJavaScript(webView, bridgeScript, allowedOrigins);
                 Log.i(TAG, "Document-start hardware script registered for [" + pageId + "] (CPU: "
@@ -386,6 +409,17 @@ public class WebViewPool {
                 }
                 if (pagesListChangedListener != null) {
                     pagesListChangedListener.onPagesListChanged();
+                }
+
+                // 授权页面自动检测：若检测到登录凭据落盘，尝试触发自动授权完成通知
+                if (p != null && "platform".equals(p.authType) && platformAuthDetectedListener != null) {
+                    try {
+                        CookieManager cm = getCookieManager(targetProfile);
+                        String cookie = cm.getCookie(url);
+                        if (isPlatformLoginDetected(p.platform, cookie, url)) {
+                            platformAuthDetectedListener.onPlatformAuthDetected(p);
+                        }
+                    } catch (Throwable ignored) {}
                 }
             }
         });
@@ -743,6 +777,33 @@ public class WebViewPool {
             return fallbackTitle.trim();
         }
         return "新标签页";
+    }
+
+    public static boolean isPlatformLoginDetected(String platform, String cookie, String url) {
+        if (TextUtils.isEmpty(cookie) || TextUtils.isEmpty(platform)) return false;
+        String plat = platform.toLowerCase().trim();
+        switch (plat) {
+            case "kuaishou":
+                return cookie.contains("kuaishou.web.cp.api_ph=") || cookie.contains("userId=");
+            case "wechat":
+                return cookie.contains("slave_user=") || cookie.contains("slave_sid=");
+            case "weibo":
+                return cookie.contains("SUB=") || cookie.contains("SUBP=");
+            case "douyin":
+                return cookie.contains("sessionid=") || cookie.contains("sessionid_ss=");
+            case "xiaohongshu":
+                return cookie.contains("web_session=");
+            case "bilibili":
+                return cookie.contains("SESSDATA=");
+            case "baijiahao":
+                return cookie.contains("BDUSS=") || cookie.contains("BAIDUID=");
+            case "toutiaohao":
+                return cookie.contains("sessionid=") || cookie.contains("passport_auth_status=");
+            case "zhihu":
+                return cookie.contains("z_c0=");
+            default:
+                return false;
+        }
     }
 
     public void destroyAll() {

@@ -161,6 +161,7 @@ public class MainActivity extends AppCompatActivity {
     private WebViewPool webViewPool;
     private JsBridgeEngine bridgeEngine;
     private CameraPlugin cameraPlugin;
+    private com.example.cookiebrowser.plugins.PlatformPlugin mainPlatformPlugin;
 
     // 动态原生 TabBar 组件与状态 (核心要求 1)
     private LinearLayout layoutNativeTabBar;
@@ -267,6 +268,10 @@ public class MainActivity extends AppCompatActivity {
         webViewPool = new WebViewPool(this, offscreenContainer);
         webViewPool.setForegroundContainer(layoutHomeContainer);
         webViewPool.setOnPagesListChangedListener(() -> runOnUiThread(this::notifyTabsChanged));
+        webViewPool.setOnPlatformAuthDetectedListener(page -> {
+            Log.i("MainActivity", "Detected platform login credentials in page: " + page.pageId);
+            runOnUiThread(() -> saveTabAuthorization(page));
+        });
         webViewPool.registerMainPage("main", webView, config.getDefaultProfile(), hwConfig);
 
         this.cameraPlugin = new CameraPlugin(this);
@@ -364,7 +369,8 @@ public class MainActivity extends AppCompatActivity {
         bridgeEngine.registerPlugin(new EnvironmentPlugin(webViewPool, this));
         bridgeEngine.registerPlugin(new SessionPlugin(webViewPool));
         bridgeEngine.registerPlugin(new com.example.cookiebrowser.plugins.TabsPlugin(webViewPool, this, bridgeEngine));
-        bridgeEngine.registerPlugin(new com.example.cookiebrowser.plugins.PlatformPlugin(webViewPool, this, bridgeEngine));
+        mainPlatformPlugin = new com.example.cookiebrowser.plugins.PlatformPlugin(webViewPool, this, bridgeEngine);
+        bridgeEngine.registerPlugin(mainPlatformPlugin);
         bridgeEngine.registerPlugin(new com.example.cookiebrowser.plugins.NodePlugin(this));
         bridgeEngine.registerPlugin(new com.example.cookiebrowser.plugins.MediaPublishPlugin(this));
 
@@ -798,12 +804,13 @@ public class MainActivity extends AppCompatActivity {
 
                 if (p.showSaveButton) {
                     TextView tvSave = new TextView(this);
-                    tvSave.setText("保存");
+                    boolean isPlatformAuth = "platform".equals(p.authType);
+                    tvSave.setText(isPlatformAuth ? "完成授权" : "保存");
                     tvSave.setTextSize(10);
                     tvSave.setTextColor(Color.WHITE);
                     tvSave.setTypeface(null, Typeface.BOLD);
                     tvSave.setGravity(Gravity.CENTER);
-                    tvSave.setBackgroundColor(Color.parseColor("#10B981"));
+                    tvSave.setBackgroundColor(Color.parseColor(isPlatformAuth ? "#059669" : "#10B981"));
                     tvSave.setPadding(dpToPx(5), dpToPx(2), dpToPx(5), dpToPx(2));
                     LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -869,6 +876,10 @@ public class MainActivity extends AppCompatActivity {
         runOnUiThread(() -> {
             try {
                 String currentUrl = (page.webView != null && page.webView.getUrl() != null) ? page.webView.getUrl() : page.url;
+                if ("platform".equals(page.authType) && !"website".equals(page.platform)) {
+                    handlePlatformAuthSave(page, currentUrl);
+                    return;
+                }
                 android.webkit.CookieManager cm = webViewPool.getCookieManager(page.profileName);
                 cm.flush();
                 String cookieStr = cm.getCookie(currentUrl);
@@ -914,6 +925,176 @@ public class MainActivity extends AppCompatActivity {
                 Log.e("MainActivity", "保存标签授权凭据异常: " + e.getMessage(), e);
             }
         });
+    }
+
+    private void handlePlatformAuthSave(WebViewPool.ManagedPage page, String currentUrl) {
+        try {
+            String platformKey = page.platform;
+            if (TextUtils.isEmpty(platformKey) && page.authConfig != null) {
+                platformKey = page.authConfig.optString("platformKey", page.authConfig.optString("platform", ""));
+            }
+            if (TextUtils.isEmpty(platformKey)) {
+                platformKey = "kuaishou";
+            }
+            platformKey = platformKey.trim().toLowerCase();
+
+            String taskId = "";
+            String envId = "";
+            String expectedUserId = "";
+            if (page.authConfig != null) {
+                taskId = page.authConfig.optString("id", page.authConfig.optString("taskId", ""));
+                envId = page.authConfig.optString("environmentId", "");
+                expectedUserId = page.authConfig.optString("expectedUserId", "");
+            }
+            if (TextUtils.isEmpty(taskId) && page.profileName != null && page.profileName.startsWith("auth_")) {
+                taskId = page.profileName.substring("auth_".length());
+            }
+            if (TextUtils.isEmpty(taskId)) {
+                taskId = "auth_" + System.currentTimeMillis();
+            }
+
+            final String finalTaskId = taskId;
+            final String finalPlatformKey = platformKey;
+            final String finalEnvId = envId;
+            final String finalExpectedUserId = expectedUserId;
+
+            com.example.cookiebrowser.core.PlatformCatalog.Entry entry =
+                    com.example.cookiebrowser.core.PlatformCatalog.get(platformKey);
+
+            List<String> origins = new ArrayList<>();
+            if (entry != null && entry.origins != null) {
+                origins.addAll(entry.origins);
+            }
+            if (origins.isEmpty() && !TextUtils.isEmpty(currentUrl)) {
+                try {
+                    java.net.URI u = java.net.URI.create(currentUrl);
+                    origins.add(u.getScheme() + "://" + u.getHost());
+                } catch (Exception ignored) {}
+            }
+
+            android.webkit.CookieManager cm = webViewPool.getCookieManager(page.profileName);
+            cm.flush();
+
+            org.json.JSONArray cookiesArr = new org.json.JSONArray();
+            for (String origin : origins) {
+                String cookieStr = cm.getCookie(origin);
+                if (TextUtils.isEmpty(cookieStr) && !TextUtils.isEmpty(currentUrl)) {
+                    cookieStr = cm.getCookie(currentUrl);
+                }
+                if (!TextUtils.isEmpty(cookieStr)) {
+                    String host = "";
+                    try {
+                        host = java.net.URI.create(origin).getHost();
+                    } catch (Exception ignored) {
+                        try { host = java.net.URI.create(currentUrl).getHost(); } catch (Exception ignored2) {}
+                    }
+                    String[] parts = cookieStr.split(";");
+                    for (String item : parts) {
+                        String trimmed = item.trim();
+                        int eqIdx = trimmed.indexOf('=');
+                        if (eqIdx > 0) {
+                            String cName = trimmed.substring(0, eqIdx).trim();
+                            String cVal = trimmed.substring(eqIdx + 1).trim();
+                            org.json.JSONObject c = new org.json.JSONObject();
+                            c.put("name", cName);
+                            c.put("value", cVal);
+                            c.put("domain", host);
+                            c.put("path", "/");
+                            c.put("secure", true);
+                            c.put("httpOnly", false);
+                            cookiesArr.put(c);
+                        }
+                    }
+                }
+            }
+
+            if (page.webView != null) {
+                String extractJs = "(function() {" +
+                        "  try {" +
+                        "    var s = {};" +
+                        "    for(var i=0; i<localStorage.length; i++) { var k = localStorage.key(i); s[k] = localStorage.getItem(k); }" +
+                        "    var m = document.cookie.match(/(?:^|;\\s*)(?:userId|kuaishou\\.admin\\.userId|uin)=([^;]+)/);" +
+                        "    var uid = m ? decodeURIComponent(m[1]) : '';" +
+                        "    var nameEl = document.querySelector('.user-name, .header-user-name, [class*=\"userName\"], [class*=\"userInfo\"], [class*=\"user-name\"]');" +
+                        "    var name = nameEl ? nameEl.innerText.trim() : '';" +
+                        "    var avatarEl = document.querySelector('.user-avatar img, .header-user-avatar img, [class*=\"avatar\"] img');" +
+                        "    var avatar = avatarEl ? avatarEl.src : '';" +
+                        "    return JSON.stringify({ storage: s, userId: uid, name: name, avatar: avatar });" +
+                        "  } catch(e) { return '{}'; }" +
+                        "})()";
+
+                page.webView.evaluateJavascript(extractJs, value -> {
+                    try {
+                        org.json.JSONObject extracted = new org.json.JSONObject();
+                        if (value != null && !value.equals("null")) {
+                            String cleaned = value;
+                            if (cleaned.startsWith("\"") && cleaned.endsWith("\"")) {
+                                cleaned = cleaned.substring(1, cleaned.length() - 1).replace("\\\"", "\"").replace("\\\\", "\\");
+                            }
+                            try { extracted = new org.json.JSONObject(cleaned); } catch (Exception ignored) {}
+                        }
+
+                        String extractedUid = extracted.optString("userId", "");
+                        if (TextUtils.isEmpty(extractedUid) && !TextUtils.isEmpty(finalExpectedUserId)) {
+                            extractedUid = finalExpectedUserId;
+                        }
+                        if (TextUtils.isEmpty(extractedUid)) {
+                            for (int i = 0; i < cookiesArr.length(); i++) {
+                                org.json.JSONObject c = cookiesArr.optJSONObject(i);
+                                if (c != null && "userId".equalsIgnoreCase(c.optString("name"))) {
+                                    extractedUid = c.optString("value");
+                                    break;
+                                }
+                            }
+                        }
+                        if (TextUtils.isEmpty(extractedUid)) {
+                            extractedUid = "user_" + Math.abs(finalTaskId.hashCode());
+                        }
+
+                        String nick = extracted.optString("name", "");
+                        if (TextUtils.isEmpty(nick)) {
+                            nick = !TextUtils.isEmpty(page.accountName) ? page.accountName : (com.example.cookiebrowser.core.PlatformCatalog.getName(finalPlatformKey) + "用户");
+                        }
+                        String avatar = extracted.optString("avatar", "");
+
+                        org.json.JSONObject identity = new org.json.JSONObject();
+                        identity.put("platformUserId", extractedUid);
+                        identity.put("name", nick);
+                        identity.put("avatar", avatar);
+
+                        org.json.JSONObject platformObj = new org.json.JSONObject();
+                        platformObj.put("key", finalPlatformKey);
+                        platformObj.put("url", entry != null ? entry.url : currentUrl);
+                        org.json.JSONArray originsArr = new org.json.JSONArray();
+                        for (String o : origins) originsArr.put(o);
+                        platformObj.put("origins", originsArr);
+
+                        org.json.JSONObject storageObj = new org.json.JSONObject();
+                        if (!origins.isEmpty() && extracted.has("storage")) {
+                            storageObj.put(origins.get(0), extracted.optJSONObject("storage"));
+                        }
+
+                        org.json.JSONObject resultData = new org.json.JSONObject();
+                        resultData.put("operationId", finalTaskId);
+                        resultData.put("outcome", "valid");
+                        resultData.put("platform", platformObj);
+                        resultData.put("identity", identity);
+                        resultData.put("packageVersion", "0.4.4");
+                        resultData.put("cookies", cookiesArr);
+                        resultData.put("storage", storageObj);
+
+                        if (mainPlatformPlugin != null) {
+                            mainPlatformPlugin.completePlatformTask(finalTaskId, resultData, page.pageId, finalEnvId);
+                        }
+                        android.widget.Toast.makeText(MainActivity.this, "平台授权已完成，正在保存并同步账号…", android.widget.Toast.LENGTH_SHORT).show();
+                    } catch (Exception e) {
+                        Log.e("MainActivity", "构造平台授权结果失败: " + e.getMessage(), e);
+                    }
+                });
+            }
+        } catch (Exception e) {
+            Log.e("MainActivity", "handlePlatformAuthSave error: " + e.getMessage(), e);
+        }
     }
 
     public void closeSubTab(String pageId) {
