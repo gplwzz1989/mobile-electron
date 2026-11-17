@@ -227,7 +227,122 @@ class WangyihaoAccountAdapter                           {
   }
 }
 
+class ShipinhaoAccountAdapter                           {
+  identity(response           , url         )                         {
+    if (url && !/^https:\/\/channels\.weixin\.qq\.com\/cgi-bin\/mmfinderassistant-bin\/auth\/auth_data(?:[?#]|$)/.test(url)) return null
+    let result = object(response)
+    if (typeof response === 'string') {
+      try { result = object(JSON.parse(response)             ) } catch { return null }
+    }
+    const errCode = Number(result.errCode ?? result.ret ?? -1)
+    if (errCode !== 0) return null
+    const data = object(result.data)
+    const user = object(data.finderUser || data.user || data)
+    let id = text(user.uniqId) || text(user.finderUsername) || text(user.id)
+    const name = text(user.nickname) || text(user.nickName) || text(user.name) || id
+    let avatar = text(user.headImgUrl) || text(user.avatar) || text(user.head_img)
+    if (avatar.startsWith('//')) avatar = 'https:' + avatar
+    if (!id || !name) return null
+    return { platformUserId: id, name, avatar }
+  }
+  expired(response           , status        )          {
+    if (status === 401) return true
+    const data = object(response)
+    const code = Number(data.errCode ?? data.ret ?? 0)
+    return [300330, 300333, 300334, 300332].includes(code)
+  }
+}
+
+class KuaishouAccountAdapter                           {
+  identity(response           , url         )                         {
+    if (url && !/^https:\/\/cp\.kuaishou\.com\/(?:creator\/pc\/(?:home\/userInfo|authority\/account\/current)|rest\/v2\/creator\/pc\/authority\/account\/current)(?:[?#]|$)/.test(url)) return null
+    let result = object(response)
+    if (typeof response === 'string') {
+      try { result = object(JSON.parse(response)             ) } catch { return null }
+    }
+    const resultCode = Number(result.result ?? -1)
+    if (resultCode !== 1) return null
+    const data = object(result.data || result)
+    const core = object(data.coreUserInfo || data.user || data)
+    let id = text(core.userId) || text(core.user_id) || text(data.userId) || text(data.user_id) || text(result.userId)
+    const name = text(core.userName) || text(core.user_name) || text(core.nickname) || text(data.userName) || text(data.nickname) || id
+    let avatar = text(core.userAvatar) || text(core.avatar) || text(data.userAvatar) || text(data.avatar)
+    if (avatar.startsWith('//')) avatar = 'https:' + avatar
+    if (!id || !name) return null
+    return { platformUserId: id, name, avatar }
+  }
+  expired(response           , status        )          {
+    if (status === 401) return true
+    const data = object(response)
+    const result = Number(data.result ?? 0)
+    const msg = text(data.error_msg) || text(data.message)
+    return result === 109 || result === 100110000 || msg.includes('登录')
+  }
+}
+
+class XiaohongshuAccountAdapter                           {
+  identity(response           , url         )                         {
+    if (url && !/^https:\/\/(?:creator|edith)\.xiaohongshu\.com\/(?:api\/galaxy\/user\/info|galaxy\/creator\/home\/personal_info)(?:[?#]|$)/.test(url)) return null
+    let result = object(response)
+    if (typeof response === 'string') {
+      try { result = object(JSON.parse(response)             ) } catch { return null }
+    }
+    const resCode = Number(result.result ?? (result.success === true ? 0 : -1))
+    if (resCode !== 0 && result.success !== true) return null
+    const data = object(result.data || result)
+    const user = object(data.user || data)
+    let id = text(user.userId) || text(user.user_id) || text(data.userId) || text(data.user_id)
+    const name = text(user.nickname) || text(user.userName) || text(data.nickname) || text(data.userName) || id
+    let avatar = text(user.avatar) || text(user.image) || text(data.avatar) || text(data.image)
+    if (avatar.startsWith('//')) avatar = 'https:' + avatar
+    if (!id || !name) return null
+    return { platformUserId: id, name, avatar }
+  }
+  expired(response           , status        )          {
+    if (status === 401) return true
+    const data = object(response)
+    const code = Number(data.result ?? 0)
+    return code === -100
+  }
+}
+
+class DouyinAccountAdapter                           {
+  identity(response           , url         )                         {
+    if (url && !/^https:\/\/creator\.douyin\.com\/(?:web\/api\/media\/user\/info|media\/user\/info)(?:[?#]|$)/.test(url)) return null
+    let result = object(response)
+    if (typeof response === 'string') {
+      try { result = object(JSON.parse(response)             ) } catch { return null }
+    }
+    const statusCode = Number(result.status_code ?? -1)
+    if (statusCode !== 0) return null
+    const data = object(result.data || result)
+    const user = object(result.user || data.user || data)
+    let id = text(user.uid) || text(user.user_id)
+    const name = text(user.nickname) || text(user.name) || id
+    const thumb = object(user.avatar_thumb)
+    let avatar = ''
+    if (Array.isArray(thumb.url_list) && thumb.url_list.length > 0) {
+      avatar = text(thumb.url_list[0]             )
+    }
+    if (!avatar) avatar = text(user.avatar) || text(user.avatar_url)
+    if (avatar.startsWith('//')) avatar = 'https:' + avatar
+    if (!id || !name) return null
+    return { platformUserId: id, name, avatar }
+  }
+  expired(response           , status        )          {
+    if (status === 401) return true
+    const data = object(response)
+    const code = Number(data.status_code ?? 0)
+    const msg = text(data.status_msg) || text(data.status_ms)
+    return code === 8 || code === 1000 || msg.includes('未登录')
+  }
+}
+
 const accountAdapters                                 = {
+  shipinhao: new ShipinhaoAccountAdapter(),
+  kuaishou: new KuaishouAccountAdapter(),
+  xiaohongshu: new XiaohongshuAccountAdapter(),
+  douyin: new DouyinAccountAdapter(),
   weibo: new WeiboAccountAdapter(),
   wechat: new WechatAccountAdapter(),
   bilibili: new BilibiliAccountAdapter(),
@@ -241,7 +356,7 @@ const accountAdapters                                 = {
 ; return accountAdapters })()
   const getAccountInfo = (() => {                                                                                                        
                                                                            
-                                                                                                 
+                                                                                                                                 
                             
                      
                           
@@ -252,7 +367,13 @@ const accountAdapters                                 = {
 
 // 默认直接使用 Node.js 的网络能力；客户端可选传入同一隔离会话的请求实现，以沿用代理与 Cookie 更新。
 async function defaultAccountRequest(input                  )                               {
-  const response = await fetch(input.url, { headers: input.headers, signal: input.signal, redirect: 'manual' })
+  const response = await fetch(input.url, {
+    method: input.method || 'GET',
+    headers: input.headers,
+    body: input.body,
+    signal: input.signal,
+    redirect: 'manual'
+  })
   if (response.status >= 300 && response.status < 400) {
     return { url: new URL(response.headers.get('location') || input.url, input.url).href, status: response.status, body: '' }
   }
@@ -276,12 +397,16 @@ async function defaultAccountRequest(input                  )                   
 
 async function getAccountInfo(input                  )                             {
   const platform = input.platformKey
-  const supportedPlatforms = ['weibo', 'wechat', 'bilibili', 'baijiahao', 'toutiaohao', 'zhihu', 'qiehao', 'souhuhao', 'wangyihao']
+  const supportedPlatforms = ['shipinhao', 'kuaishou', 'xiaohongshu', 'douyin', 'weibo', 'wechat', 'bilibili', 'baijiahao', 'toutiaohao', 'zhihu', 'qiehao', 'souhuhao', 'wangyihao']
   if (!supportedPlatforms.includes(platform)) return { ok: false, code: 'PLATFORM_UNSUPPORTED', error: '此平台尚未提供账号信息查询。' }
   input.cookies = (input.cookies || []).filter(c => c && typeof c.name === 'string' && c.name.trim().length > 0)
   if (!Array.isArray(input.cookies) || !input.cookies.length) return { ok: false, code: 'SESSION_INCOMPLETE', error: '尚未取得登录信息，请完成平台登录。' }
 
   const allowedOriginsMap                           = {
+    shipinhao: ['https://channels.weixin.qq.com'],
+    kuaishou: ['https://cp.kuaishou.com'],
+    xiaohongshu: ['https://creator.xiaohongshu.com', 'https://edith.xiaohongshu.com'],
+    douyin: ['https://creator.douyin.com'],
     bilibili: ['https://api.bilibili.com'],
     weibo: ['https://weibo.com', 'https://e.weibo.com'],
     wechat: ['https://mp.weixin.qq.com'],
@@ -293,6 +418,10 @@ async function getAccountInfo(input                  )                          
     wangyihao: ['https://mp.163.com', 'https://reg.163.com']
   }
   const refererMap                         = {
+    shipinhao: 'https://channels.weixin.qq.com/platform',
+    kuaishou: 'https://cp.kuaishou.com/profile',
+    xiaohongshu: 'https://creator.xiaohongshu.com/',
+    douyin: 'https://creator.douyin.com/creator-micro/home',
     bilibili: 'https://member.bilibili.com/',
     weibo: 'https://weibo.com/',
     wechat: 'https://mp.weixin.qq.com/',
@@ -308,7 +437,7 @@ async function getAccountInfo(input                  )                          
   const signal = input.signal ? AbortSignal.any([input.signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000)
   const request = input.request || defaultAccountRequest
 
-  async function read(url        , extraHeaders                         )                               {
+  async function read(url        , extraHeaders                         , options                                     )                               {
     for (let redirects = 0; redirects < 5; redirects++) {
       signal.throwIfAborted()
       const target = new URL(url)
@@ -320,6 +449,8 @@ async function getAccountInfo(input                  )                          
       }).map(item => `${item.name}=${item.value}`).join('; ')
       const response = await request({
         url: target.href,
+        method: options?.method || 'GET',
+        body: options?.body,
         headers: {
           Cookie: cookie,
           Referer: refererMap[platform] || (allowedOrigins[0] + '/'),
@@ -336,6 +467,68 @@ async function getAccountInfo(input                  )                          
   }
 
   try {
+    if (platform === 'shipinhao') {
+      const response = await read('https://channels.weixin.qq.com/cgi-bin/mmfinderassistant-bin/auth/auth_data', {
+        'Content-Type': 'application/json;charset=UTF-8'
+      }, {
+        method: 'POST',
+        body: JSON.stringify({ timestamp: Date.now(), _log_finder_uin: '', _log_finder_id: '', rawKeyBuff: null, pluginSessionId: null, scene: 7, reqScene: 7 })
+      })
+      let data            = null
+      try { data = JSON.parse(response.body)              } catch {}
+      if (response.status === 401 || (response.status >= 200 && response.status < 300 && accountAdapters.shipinhao.expired(data, response.status))) {
+        return { ok: false, code: 'AUTH_EXPIRED', error: '视频号登录已失效，请重新授权。' }
+      }
+      const identity = response.status >= 200 && response.status < 300 ? accountAdapters.shipinhao.identity(data, response.url) : null
+      if (identity) return { ok: true, identity }
+    } else if (platform === 'kuaishou') {
+      const webapiId = input.cookies.find(c => c.name === 'kuaishou.web.cp.api_ph')?.value || ''
+      const response = await read('https://cp.kuaishou.com/rest/v2/creator/pc/authority/account/current', {
+        'Content-Type': 'application/json;charset=UTF-8',
+        'X-Requested-With': 'XMLHttpRequest'
+      }, {
+        method: 'POST',
+        body: JSON.stringify({ 'kuaishou.web.cp.api_ph': webapiId })
+      })
+      let data            = null
+      try { data = JSON.parse(response.body)              } catch {}
+      if (response.status === 401 || (response.status >= 200 && response.status < 300 && accountAdapters.kuaishou.expired(data, response.status))) {
+        return { ok: false, code: 'AUTH_EXPIRED', error: '快手登录已失效，请重新授权。' }
+      }
+      let identity = response.status >= 200 && response.status < 300 ? accountAdapters.kuaishou.identity(data, response.url) : null
+      if (!identity) {
+        const userResp = await read('https://cp.kuaishou.com/creator/pc/home/userInfo', {
+          'Content-Type': 'application/json;charset=UTF-8'
+        }, { method: 'POST', body: '{}' })
+        let userData            = null
+        try { userData = JSON.parse(userResp.body)              } catch {}
+        identity = userResp.status >= 200 && userResp.status < 300 ? accountAdapters.kuaishou.identity(userData, userResp.url) : null
+      }
+      if (identity) return { ok: true, identity }
+    } else if (platform === 'xiaohongshu') {
+      const response = await read('https://creator.xiaohongshu.com/api/galaxy/user/info')
+      let data            = null
+      try { data = JSON.parse(response.body)              } catch {}
+      if (response.status === 401 || (response.status >= 200 && response.status < 300 && accountAdapters.xiaohongshu.expired(data, response.status))) {
+        return { ok: false, code: 'AUTH_EXPIRED', error: '小红书登录已失效，请重新授权。' }
+      }
+      const identity = response.status >= 200 && response.status < 300 ? accountAdapters.xiaohongshu.identity(data, response.url) : null
+      if (identity) return { ok: true, identity }
+    } else if (platform === 'douyin') {
+      let response = await read('https://creator.douyin.com/web/api/media/user/info')
+      let data            = null
+      try { data = JSON.parse(response.body)              } catch {}
+      if (response.status === 401 || (response.status >= 200 && response.status < 300 && accountAdapters.douyin.expired(data, response.status))) {
+        return { ok: false, code: 'AUTH_EXPIRED', error: '抖音登录已失效，请重新授权。' }
+      }
+      let identity = response.status >= 200 && response.status < 300 ? accountAdapters.douyin.identity(data, response.url) : null
+      if (!identity) {
+        response = await read('https://creator.douyin.com/media/user/info')
+        try { data = JSON.parse(response.body)              } catch {}
+        identity = response.status >= 200 && response.status < 300 ? accountAdapters.douyin.identity(data, response.url) : null
+      }
+      if (identity) return { ok: true, identity }
+    }
     if (platform === 'bilibili') {
       const response = await read('https://api.bilibili.com/x/web-interface/nav')
       let data            = null
@@ -466,7 +659,7 @@ async function getAccountInfo(input                  )                          
 }
 ; return getAccountInfo })()
   const detectors = {"shipinhao":(data => Boolean(data?.finderUser)),"kuaishou":(data => Boolean(data?.coreUserInfo)),"xiaohongshu":(data => Boolean(data?.red_num)),"douyin":(data => data?.status_code === 0 && Boolean(data?.user))}
-  const catalog = [{"key":"shipinhao","code":"ShiPinHao","name":"视频号","url":"https://channels.weixin.qq.com/platform","origins":["https://channels.weixin.qq.com"],"responsePath":"/mmfinderassistant-bin/auth/auth_data","settleMs":8000,"storageKeys":[]},{"key":"kuaishou","code":"KuaiShou","name":"快手","url":"https://cp.kuaishou.com","origins":["https://cp.kuaishou.com"],"responsePath":"/creator/pc/home/userInfo","storageKeys":[],"responsePaths":["/creator/pc/home/userInfo","/creator/pc/authority/account/current"]},{"key":"xiaohongshu","code":"XiaoHongShu","name":"小红书","url":"https://creator.xiaohongshu.com","origins":["https://creator.xiaohongshu.com","https://edith.xiaohongshu.com"],"responsePath":"/galaxy/creator/home/personal_info","storageKeys":["b1","p1","b1b1"],"responsePaths":["/galaxy/creator/home/personal_info","/api/galaxy/user/info"],"identityRequest":"/api/galaxy/user/info"},{"key":"douyin","code":"DouYin","name":"抖音","url":"https://creator.douyin.com","origins":["https://creator.douyin.com","https://lf-zt.douyin.com"],"responsePath":"/media/user/info","storageKeys":["security-sdk/s_sdk_cert_key","security-sdk/s_sdk_sign_data_key/web_protect","security-sdk/s_sdk_crypt_sdk"]},{"key":"weibo","code":"XinLangWeiBo","name":"新浪微博","url":"https://weibo.com/","origins":["https://weibo.com","https://e.weibo.com"],"responsePath":"/ajax/config/get_config","responsePaths":["/ajax/config/get_config","/config/get_config"],"settleMs":2000,"storageKeys":[],"accountInfo":true},{"key":"wechat","code":"WeiXinGongZhongHao","name":"微信公众号","url":"https://mp.weixin.qq.com/cgi-bin/loginpage?url=%2Fcgi-bin%2Fhome","origins":["https://mp.weixin.qq.com"],"responsePath":"/cgi-bin/bizlogin","responsePaths":["/cgi-bin/bizlogin","/wxamp/cgi/getNavInfo"],"documentPaths":["/cgi-bin/loginpage","/cgi-bin/home"],"identityRequest":"https://mp.weixin.qq.com/cgi-bin/loginpage?url=%2Fcgi-bin%2Fhome","settleMs":6000,"storageKeys":[],"accountInfo":true},{"key":"bilibili","code":"BiLiBiLi","name":"哔哩哔哩","url":"https://member.bilibili.com/platform/home","origins":["https://member.bilibili.com","https://passport.bilibili.com","https://api.bilibili.com","https://www.bilibili.com"],"responsePath":"/x/passport-login/web/cookie/info","responsePaths":["/x/passport-login/web/cookie/info","/x/web-interface/nav"],"storageKeys":[],"accountInfo":true},{"key":"baijiahao","code":"BaiJiaHao","name":"百家号","url":"https://baijiahao.baidu.com/builder/rc/home","origins":["https://baijiahao.baidu.com","https://passport.baidu.com","https://baidu.com"],"responsePath":"/builder/app/appinfo","responsePaths":["/builder/app/appinfo","/builder/rc/home"],"storageKeys":[],"accountInfo":true,"settleMs":2000},{"key":"toutiaohao","code":"TouTiaoHao","name":"头条号","url":"https://mp.toutiao.com/profile_v4/","origins":["https://mp.toutiao.com","https://sso.toutiao.com"],"responsePath":"/mp/agw/media/get_media_info","responsePaths":["/mp/agw/media/get_media_info","/user_info/"],"storageKeys":[],"accountInfo":true,"settleMs":2000},{"key":"zhihu","code":"ZhiHu","name":"知乎","url":"https://www.zhihu.com/creator","origins":["https://www.zhihu.com","https://creator.zhihu.com"],"responsePath":"/api/v4/me","responsePaths":["/api/v4/me"],"storageKeys":[],"accountInfo":true,"settleMs":2000},{"key":"qiehao","code":"QiEHao","name":"企鹅号","url":"https://om.qq.com/main","origins":["https://om.qq.com","https://open.tencent.com","https://qq.com","https://tencent.com"],"responsePath":"/mindex/homeInfo","responsePaths":["/mindex/homeInfo","/marticle/creation/initInfo","/article/ajaxgetuserinfo"],"storageKeys":[],"accountInfo":true,"settleMs":2000},{"key":"souhuhao","code":"SouHuHao","name":"搜狐号","url":"https://mp.sohu.com/mpfe/v3/main","origins":["https://mp.sohu.com","https://v2.sohu.com"],"responsePath":"/mpbp/bp/account/listV2","responsePaths":["/mpbp/bp/account/listV2","/mpfe/v3/login/getUserInfo"],"storageKeys":[],"accountInfo":true,"settleMs":2000},{"key":"wangyihao","code":"WangYiHao","name":"网易号","url":"https://mp.163.com/index.html","origins":["https://mp.163.com","https://reg.163.com"],"responsePath":"/wemedia/navinfo.do","responsePaths":["/wemedia/navinfo.do","/wemedia/user/getUserInfo.do"],"storageKeys":[],"accountInfo":true,"settleMs":2000}]
+  const catalog = [{"key":"shipinhao","code":"ShiPinHao","name":"视频号","url":"https://channels.weixin.qq.com/platform","origins":["https://channels.weixin.qq.com"],"responsePath":"/mmfinderassistant-bin/auth/auth_data","settleMs":8000,"storageKeys":[],"accountInfo":true},{"key":"kuaishou","code":"KuaiShou","name":"快手","url":"https://cp.kuaishou.com","origins":["https://cp.kuaishou.com"],"responsePath":"/creator/pc/home/userInfo","storageKeys":[],"responsePaths":["/creator/pc/home/userInfo","/creator/pc/authority/account/current"],"accountInfo":true},{"key":"xiaohongshu","code":"XiaoHongShu","name":"小红书","url":"https://creator.xiaohongshu.com","origins":["https://creator.xiaohongshu.com","https://edith.xiaohongshu.com"],"responsePath":"/galaxy/creator/home/personal_info","storageKeys":["b1","p1","b1b1"],"responsePaths":["/galaxy/creator/home/personal_info","/api/galaxy/user/info"],"identityRequest":"/api/galaxy/user/info","accountInfo":true},{"key":"douyin","code":"DouYin","name":"抖音","url":"https://creator.douyin.com","origins":["https://creator.douyin.com","https://lf-zt.douyin.com"],"responsePath":"/media/user/info","responsePaths":["/web/api/media/user/info","/media/user/info"],"storageKeys":["security-sdk/s_sdk_cert_key","security-sdk/s_sdk_sign_data_key/web_protect","security-sdk/s_sdk_crypt_sdk"],"accountInfo":true},{"key":"weibo","code":"XinLangWeiBo","name":"新浪微博","url":"https://weibo.com/","origins":["https://weibo.com","https://e.weibo.com"],"responsePath":"/ajax/config/get_config","responsePaths":["/ajax/config/get_config","/config/get_config"],"settleMs":2000,"storageKeys":[],"accountInfo":true},{"key":"wechat","code":"WeiXinGongZhongHao","name":"微信公众号","url":"https://mp.weixin.qq.com/cgi-bin/loginpage?url=%2Fcgi-bin%2Fhome","origins":["https://mp.weixin.qq.com"],"responsePath":"/cgi-bin/bizlogin","responsePaths":["/cgi-bin/bizlogin","/wxamp/cgi/getNavInfo"],"documentPaths":["/cgi-bin/loginpage","/cgi-bin/home"],"identityRequest":"https://mp.weixin.qq.com/cgi-bin/loginpage?url=%2Fcgi-bin%2Fhome","settleMs":6000,"storageKeys":[],"accountInfo":true},{"key":"bilibili","code":"BiLiBiLi","name":"哔哩哔哩","url":"https://member.bilibili.com/platform/home","origins":["https://member.bilibili.com","https://passport.bilibili.com","https://api.bilibili.com","https://www.bilibili.com"],"responsePath":"/x/passport-login/web/cookie/info","responsePaths":["/x/passport-login/web/cookie/info","/x/web-interface/nav"],"storageKeys":[],"accountInfo":true},{"key":"baijiahao","code":"BaiJiaHao","name":"百家号","url":"https://baijiahao.baidu.com/builder/rc/home","origins":["https://baijiahao.baidu.com","https://passport.baidu.com","https://baidu.com"],"responsePath":"/builder/app/appinfo","responsePaths":["/builder/app/appinfo","/builder/rc/home"],"storageKeys":[],"accountInfo":true,"settleMs":2000},{"key":"toutiaohao","code":"TouTiaoHao","name":"头条号","url":"https://mp.toutiao.com/profile_v4/","origins":["https://mp.toutiao.com","https://sso.toutiao.com"],"responsePath":"/mp/agw/media/get_media_info","responsePaths":["/mp/agw/media/get_media_info","/user_info/"],"storageKeys":[],"accountInfo":true,"settleMs":2000},{"key":"zhihu","code":"ZhiHu","name":"知乎","url":"https://www.zhihu.com/creator","origins":["https://www.zhihu.com","https://creator.zhihu.com"],"responsePath":"/api/v4/me","responsePaths":["/api/v4/me"],"storageKeys":[],"accountInfo":true,"settleMs":2000},{"key":"qiehao","code":"QiEHao","name":"企鹅号","url":"https://om.qq.com/main","origins":["https://om.qq.com","https://open.tencent.com","https://qq.com","https://tencent.com"],"responsePath":"/mindex/homeInfo","responsePaths":["/mindex/homeInfo","/marticle/creation/initInfo","/article/ajaxgetuserinfo"],"storageKeys":[],"accountInfo":true,"settleMs":2000},{"key":"souhuhao","code":"SouHuHao","name":"搜狐号","url":"https://mp.sohu.com/mpfe/v3/main","origins":["https://mp.sohu.com","https://v2.sohu.com"],"responsePath":"/mpbp/bp/account/listV2","responsePaths":["/mpbp/bp/account/listV2","/mpfe/v3/login/getUserInfo"],"storageKeys":[],"accountInfo":true,"settleMs":2000},{"key":"wangyihao","code":"WangYiHao","name":"网易号","url":"https://mp.163.com/index.html","origins":["https://mp.163.com","https://reg.163.com"],"responsePath":"/wemedia/navinfo.do","responsePaths":["/wemedia/navinfo.do","/wemedia/user/getUserInfo.do"],"storageKeys":[],"accountInfo":true,"settleMs":2000}]
   const checkAccountAlive = (() => {/**
  * 账号授权状态真实检测适配器
  * 支持所有已实现发布/授权能力的 13 个主流平台真实网络检测

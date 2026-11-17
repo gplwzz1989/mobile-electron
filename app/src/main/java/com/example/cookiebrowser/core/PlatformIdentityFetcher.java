@@ -14,9 +14,11 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 /**
- * 平台用户真实身份拉取器
- * 严格遵循 media-platform 架构规范，由各平台官方标准接口拉取真实身份，绝不在原生层硬编码 DOM 选择器，绝不捏造假数据。
+ * 【已废弃】平台用户身份拉取器
+ * 架构红线：授权状态判定与真实用户信息提取统一收拢在 media-platform 中，由 Node.js 运行时执行 authorization-runtime.js。
+ * 严禁在 Java 原生层自行写接口拉取和判据。请使用 NodeRuntimeManager 调用 getAccountInfo。
  */
+@Deprecated
 public class PlatformIdentityFetcher {
 
     private static final String TAG = "PlatformIdentityFetcher";

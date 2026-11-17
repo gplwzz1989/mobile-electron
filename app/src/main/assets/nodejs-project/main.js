@@ -143,6 +143,27 @@ bridge.rpc.handle('checkAccountAlive', async (params) => {
   }
 });
 
+bridge.rpc.handle('getAccountInfo', async (params) => {
+  const plat = params && (params.platformKey || params.platform || 'unknown');
+  console.log(`[NodeRuntime] Received getAccountInfo RPC for platform: ${plat}`);
+  try {
+    const runtime = getPlatformRuntime();
+    if (!runtime || typeof runtime.getAccountInfo !== 'function') {
+      return { ok: false, code: 'RUNTIME_UNAVAILABLE', error: '平台能力包尚未就绪，无法获取账号信息' };
+    }
+    const result = await runtime.getAccountInfo({
+      platformKey: plat,
+      cookies: Array.isArray(params.cookies) ? params.cookies : [],
+      storage: (params.storage && typeof params.storage === 'object') ? params.storage : {}
+    });
+    console.log(`[NodeRuntime] Real getAccountInfo result for ${plat}:`, JSON.stringify(result));
+    return result;
+  } catch (err) {
+    console.error(`[NodeRuntime] getAccountInfo execution error for ${plat}:`, err);
+    return { ok: false, code: 'EXECUTION_ERROR', error: err.message || '获取账号身份异常' };
+  }
+});
+
 // 6. 向原生层广播就绪状态
 bridge.channel.post('ready', {
   status: 'ready',

@@ -1031,24 +1031,6 @@ public class MainActivity extends AppCompatActivity {
                         "  } catch(e) { return '{}'; }" +
                         "})()";
 
-                // 拼装完整 Cookie Header 供官方接口鉴权使用
-                StringBuilder cookieHeaderBuilder = new StringBuilder();
-                for (String origin : origins) {
-                    String c = cm.getCookie(origin);
-                    if (!TextUtils.isEmpty(c)) {
-                        if (cookieHeaderBuilder.length() > 0) cookieHeaderBuilder.append("; ");
-                        cookieHeaderBuilder.append(c);
-                    }
-                }
-                if (!TextUtils.isEmpty(currentUrl)) {
-                    String c = cm.getCookie(currentUrl);
-                    if (!TextUtils.isEmpty(c)) {
-                        if (cookieHeaderBuilder.length() > 0) cookieHeaderBuilder.append("; ");
-                        cookieHeaderBuilder.append(c);
-                    }
-                }
-                final String allCookieHeader = cookieHeaderBuilder.toString();
-
                 page.webView.evaluateJavascript(extractStorageJs, value -> {
                     org.json.JSONObject storageObj = new org.json.JSONObject();
                     try {
@@ -1064,16 +1046,28 @@ public class MainActivity extends AppCompatActivity {
                         }
                     } catch (Exception ignored) {}
 
-                    // 在后台线程发起 media-platform 官方接口真实身份拉取，严禁阻塞主线程
-                    new Thread(() -> {
-                        try {
-                            com.example.cookiebrowser.core.PlatformIdentityFetcher.IdentityResult identityRes =
-                                    com.example.cookiebrowser.core.PlatformIdentityFetcher.fetchIdentity(finalPlatformKey, allCookieHeader);
+                    // 委托 media-platform (内置 Node.js 运行时能力包) 统一完成平台授权判定与真实身份提取，严禁在 Java 原生层越权
+                    org.json.JSONObject rpcParams = new org.json.JSONObject();
+                    try {
+                        rpcParams.put("platformKey", finalPlatformKey);
+                        rpcParams.put("cookies", cookiesArr);
+                        rpcParams.put("storage", storageObj);
+                    } catch (Exception ignored) {}
+
+                    com.example.cookiebrowser.core.NodeRuntimeManager.getInstance().invokeRpc("getAccountInfo", rpcParams, new com.example.cookiebrowser.core.NodeRuntimeManager.NodeRpcCallback() {
+                        @Override
+                        public void onSuccess(org.json.JSONObject rpcResult) {
+                            boolean ok = rpcResult != null && rpcResult.optBoolean("ok", false);
+                            org.json.JSONObject identityData = ok ? rpcResult.optJSONObject("identity") : null;
+                            String uid = identityData != null ? identityData.optString("platformUserId", "") : "";
+                            String nickName = identityData != null ? identityData.optString("name", "") : "";
+                            String avatarUrl = identityData != null ? identityData.optString("avatar", "") : "";
 
                             runOnUiThread(() -> {
                                 // 强阻断红线：未取得平台官方真实身份标识，坚决按授权未完成阻断，绝不伪造假数据
-                                if (identityRes == null || !identityRes.isValid()) {
-                                    Log.w("MainActivity", "平台授权未完成：未从官方接口取得平台真实用户ID [" + finalPlatformKey + "]");
+                                if (TextUtils.isEmpty(uid)) {
+                                    String errMsg = rpcResult != null ? rpcResult.optString("error", "") : "";
+                                    Log.w("MainActivity", "平台授权未完成：未从 media-platform 取得平台真实用户ID [" + finalPlatformKey + "], 原因: " + errMsg);
                                     if (manual) {
                                         android.widget.Toast.makeText(MainActivity.this, "未能获取到" + com.example.cookiebrowser.core.PlatformCatalog.getName(finalPlatformKey) + "登录身份，请确认是否已完成扫码登录。", android.widget.Toast.LENGTH_LONG).show();
                                     }
@@ -1081,8 +1075,8 @@ public class MainActivity extends AppCompatActivity {
                                 }
 
                                 // 身份防串号校验：若原账号指定了期望 UID，且提取到的真实 UID 与期望 UID 不一致，坚决阻断
-                                if (!TextUtils.isEmpty(finalExpectedUserId) && !finalExpectedUserId.equalsIgnoreCase(identityRes.platformUserId)) {
-                                    Log.w("MainActivity", "账号身份不匹配，原账号UID: " + finalExpectedUserId + ", 提取真实UID: " + identityRes.platformUserId + "，放弃同步以防串号");
+                                if (!TextUtils.isEmpty(finalExpectedUserId) && !finalExpectedUserId.equalsIgnoreCase(uid)) {
+                                    Log.w("MainActivity", "账号身份不匹配，原账号UID: " + finalExpectedUserId + ", 提取真实UID: " + uid + "，放弃同步以防串号");
                                     if (manual) {
                                         android.widget.Toast.makeText(MainActivity.this, "当前登录账号与原账号不一致，请使用原账号重新授权。", android.widget.Toast.LENGTH_LONG).show();
                                     }
@@ -1091,9 +1085,9 @@ public class MainActivity extends AppCompatActivity {
 
                                 try {
                                     org.json.JSONObject identity = new org.json.JSONObject();
-                                    identity.put("platformUserId", identityRes.platformUserId);
-                                    identity.put("name", !TextUtils.isEmpty(identityRes.name) ? identityRes.name : identityRes.platformUserId);
-                                    identity.put("avatar", identityRes.avatar);
+                                    identity.put("platformUserId", uid);
+                                    identity.put("name", !TextUtils.isEmpty(nickName) ? nickName : uid);
+                                    identity.put("avatar", avatarUrl);
 
                                     org.json.JSONObject platformObj = new org.json.JSONObject();
                                     platformObj.put("key", finalPlatformKey);
@@ -1119,7 +1113,7 @@ public class MainActivity extends AppCompatActivity {
                                     authSavedPayload.put("manual", manual);
                                     authSavedPayload.put("tabId", page.pageId);
                                     authSavedPayload.put("accountId", targetAccountId);
-                                    authSavedPayload.put("name", identityRes.name);
+                                    authSavedPayload.put("name", identity.optString("name"));
                                     authSavedPayload.put("platformKey", finalPlatformKey);
                                     authSavedPayload.put("url", currentUrl);
                                     authSavedPayload.put("identity", identity);
@@ -1129,7 +1123,7 @@ public class MainActivity extends AppCompatActivity {
 
                                     if (bridgeEngine != null) {
                                         bridgeEngine.broadcastEvent("authorization:saved", authSavedPayload);
-                                        Log.i("MainActivity", "Successfully broadcasted authorization:saved for platform: " + finalPlatformKey + ", UID: " + identityRes.platformUserId);
+                                        Log.i("MainActivity", "Successfully broadcasted authorization:saved via media-platform for platform: " + finalPlatformKey + ", UID: " + uid);
                                     }
                                     page.hasPushedAuthUpdate = true;
 
@@ -1143,10 +1137,18 @@ public class MainActivity extends AppCompatActivity {
                                     Log.e("MainActivity", "构造平台授权结果失败: " + e.getMessage(), e);
                                 }
                             });
-                        } catch (Exception e) {
-                            Log.e("MainActivity", "拉取平台身份后台异常: " + e.getMessage(), e);
                         }
-                    }).start();
+
+                        @Override
+                        public void onError(String error) {
+                            Log.e("MainActivity", "调用 media-platform getAccountInfo 异常: " + error);
+                            runOnUiThread(() -> {
+                                if (manual) {
+                                    android.widget.Toast.makeText(MainActivity.this, "未能获取到登录身份：" + error, android.widget.Toast.LENGTH_SHORT).show();
+                                }
+                            });
+                        }
+                    });
                 });
             }
         } catch (Exception e) {
