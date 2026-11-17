@@ -78,6 +78,26 @@ public class WebViewPool {
         void configure(WebView webView, String pageId, String profileName);
     }
 
+    public interface OnCreateWindowListener {
+        void onCreateWindow(ManagedPage parentPage, ManagedPage newSubPage);
+    }
+
+    private OnCreateWindowListener createWindowListener;
+
+    public void setOnCreateWindowListener(OnCreateWindowListener listener) {
+        this.createWindowListener = listener;
+    }
+
+    public interface OnCloseWindowListener {
+        void onCloseWindow(ManagedPage page);
+    }
+
+    private OnCloseWindowListener closeWindowListener;
+
+    public void setOnCloseWindowListener(OnCloseWindowListener listener) {
+        this.closeWindowListener = listener;
+    }
+
     public static class ManagedPage {
         public final String pageId;
         public final WebView webView;
@@ -452,20 +472,45 @@ public class WebViewPool {
 
             @Override
             public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
-                Log.i(TAG, "Sub-page requested createWindow: " + pageId);
-                ManagedPage newSub = createHeadlessPage("", targetProfile, hwConfig, null);
+                Log.i(TAG, "Sub-page requested createWindow from: " + pageId);
+                ManagedPage parentPage = pages.get(pageId);
+                String childProfile = (parentPage != null && !TextUtils.isEmpty(parentPage.profileName)) ? parentPage.profileName : targetProfile;
+                HardwareConfig childHw = (parentPage != null && parentPage.hardwareConfig != null) ? parentPage.hardwareConfig : hwConfig;
+                ManagedPage newSub = createHeadlessPage("", childProfile, childHw, null);
+
+                if (parentPage != null) {
+                    newSub.platform = parentPage.platform;
+                    newSub.authType = parentPage.authType;
+                    newSub.authConfig = parentPage.authConfig;
+                    newSub.accountName = parentPage.accountName;
+                    newSub.customName = parentPage.customName;
+                    newSub.showSaveButton = parentPage.showSaveButton;
+                    newSub.accountId = parentPage.accountId;
+                    newSub.websiteAccountId = parentPage.websiteAccountId;
+                    newSub.title = (!TextUtils.isEmpty(parentPage.title) ? parentPage.title : "授权页面") + " (窗口)";
+                }
+
                 WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
                 transport.setWebView(newSub.webView);
                 resultMsg.sendToTarget();
-                switchToForeground(newSub.pageId);
+
+                if (createWindowListener != null) {
+                    createWindowListener.onCreateWindow(parentPage, newSub);
+                } else {
+                    switchToForeground(newSub.pageId);
+                }
                 return true;
             }
 
             @Override
             public void onCloseWindow(WebView window) {
                 Log.i(TAG, "Sub-page requested closeWindow: " + pageId);
-                destroyPage(pageId);
-                switchToForeground("main");
+                ManagedPage page = pages.get(pageId);
+                if (closeWindowListener != null && page != null) {
+                    closeWindowListener.onCloseWindow(page);
+                } else {
+                    destroyPage(pageId);
+                }
             }
         });
 
@@ -559,11 +604,25 @@ public class WebViewPool {
             if (offscreenContainer != null) {
                 offscreenContainer.removeView(targetPage.webView);
             }
-            ViewGroup.LayoutParams lp = new ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-            targetPage.webView.setLayoutParams(lp);
-            targetPage.webView.setVisibility(View.VISIBLE);
-            foregroundContainer.addView(targetPage.webView);
+            android.view.ViewParent currentParent = targetPage.webView.getParent();
+            if (currentParent != null) {
+                if (currentParent == foregroundContainer) {
+                    // 已经在前台容器中，无需重复添加
+                } else if (currentParent instanceof ViewGroup) {
+                    ((ViewGroup) currentParent).removeView(targetPage.webView);
+                    ViewGroup.LayoutParams lp = new ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+                    targetPage.webView.setLayoutParams(lp);
+                    targetPage.webView.setVisibility(View.VISIBLE);
+                    foregroundContainer.addView(targetPage.webView);
+                }
+            } else {
+                ViewGroup.LayoutParams lp = new ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+                targetPage.webView.setLayoutParams(lp);
+                targetPage.webView.setVisibility(View.VISIBLE);
+                foregroundContainer.addView(targetPage.webView);
+            }
             targetPage.webView.onResume();
             targetPage.isForeground = true;
         }
@@ -710,15 +769,24 @@ public class WebViewPool {
      * 安全销毁指定页面实例，防止内存泄漏
      */
     public synchronized void destroyPage(String pageId) {
-        // 如果正在销毁的是当前前台页面，先自动切回主页面
-        if (pageId.equals(activeForegroundPageId) && !pageId.equals("main")) {
-            switchToForeground("main");
+        if (pageId == null) return;
+        // 如果正在销毁的是当前前台页面，清理前台标记，避免调用可能产生 IllegalStateException 的 switchToForeground("main")
+        if (pageId.equals(activeForegroundPageId)) {
+            activeForegroundPageId = "main";
+            ManagedPage mainPage = pages.get("main");
+            if (mainPage != null) {
+                mainPage.isForeground = true;
+            }
         }
 
         ManagedPage page = pages.remove(pageId);
         if (page != null && page.webView != null) {
             WebView wv = page.webView;
             try {
+                android.view.ViewParent currentParent = wv.getParent();
+                if (currentParent instanceof ViewGroup) {
+                    ((ViewGroup) currentParent).removeView(wv);
+                }
                 if (offscreenContainer != null) {
                     offscreenContainer.removeView(wv);
                 }

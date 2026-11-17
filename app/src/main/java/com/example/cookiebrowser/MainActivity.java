@@ -273,6 +273,19 @@ public class MainActivity extends AppCompatActivity {
             Log.i("MainActivity", "Detected platform login credentials in page: " + page.pageId);
             runOnUiThread(() -> saveTabAuthorization(page, false));
         });
+        webViewPool.setOnCreateWindowListener((parentPage, newSubPage) -> {
+            runOnUiThread(() -> {
+                Log.i("MainActivity", "Handling onCreateWindow for sub-page: " + newSubPage.pageId);
+                updateTabsBadge();
+                openSubTab(newSubPage.pageId);
+            });
+        });
+        webViewPool.setOnCloseWindowListener(page -> {
+            runOnUiThread(() -> {
+                Log.i("MainActivity", "Handling onCloseWindow for sub-page: " + page.pageId);
+                closeSubTab(page.pageId);
+            });
+        });
         webViewPool.registerMainPage("main", webView, config.getDefaultProfile(), hwConfig);
 
         this.cameraPlugin = new CameraPlugin(this);
@@ -1160,6 +1173,18 @@ public class MainActivity extends AppCompatActivity {
         if (pageId == null || "main".equalsIgnoreCase(pageId)) return;
         runOnUiThread(() -> {
             boolean wasActive = pageId.equals(activeSubTabId);
+
+            // 安全防护：在销毁前，先从活动 Tab 容器中解绑该 WebView，防止 View 树引用与非法状态
+            WebViewPool.ManagedPage closingPage = webViewPool.getPage(pageId);
+            if (closingPage != null && closingPage.webView != null) {
+                if (containerActiveTabWebview != null) {
+                    containerActiveTabWebview.removeView(closingPage.webView);
+                }
+                android.view.ViewParent p = closingPage.webView.getParent();
+                if (p instanceof ViewGroup) {
+                    ((ViewGroup) p).removeView(closingPage.webView);
+                }
+            }
 
             webViewPool.destroyPage(pageId);
             updateTabsBadge();
