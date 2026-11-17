@@ -340,6 +340,23 @@ public class PolyfillEngine {
         sb.append("        event.stopImmediatePropagation();\n");
         sb.append("      }\n");
         sb.append("    });\n");
+        sb.append("  }\n\n");
+
+        // 18. 移动端单标签页收拢保护：拦截 window.open，强制在当前窗口内导航，绝不弹窗分流
+        sb.append("  if (typeof global.open === 'function' && !global.__POPUP_INTERCEPTED__) {\n");
+        sb.append("    global.__POPUP_INTERCEPTED__ = true;\n");
+        sb.append("    var origOpen = global.open;\n");
+        sb.append("    global.open = function(url) {\n");
+        sb.append("      if (url && typeof url === 'string' && (/^https?:\\/\\//i.test(url) || url.indexOf('/') === 0)) {\n");
+        sb.append("        global.location.href = url;\n");
+        sb.append("        return global;\n");
+        sb.append("      }\n");
+        sb.append("      try {\n");
+        sb.append("        return origOpen.apply(this, arguments) || global;\n");
+        sb.append("      } catch(e) {\n");
+        sb.append("        return global;\n");
+        sb.append("      }\n");
+        sb.append("    };\n");
         sb.append("  }\n");
 
         sb.append("})(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));\n");

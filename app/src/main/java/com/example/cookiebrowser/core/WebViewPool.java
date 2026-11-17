@@ -472,44 +472,15 @@ public class WebViewPool {
 
             @Override
             public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
-                Log.i(TAG, "Sub-page requested createWindow from: " + pageId);
-                ManagedPage parentPage = pages.get(pageId);
-                String childProfile = (parentPage != null && !TextUtils.isEmpty(parentPage.profileName)) ? parentPage.profileName : targetProfile;
-                HardwareConfig childHw = (parentPage != null && parentPage.hardwareConfig != null) ? parentPage.hardwareConfig : hwConfig;
-                ManagedPage newSub = createHeadlessPage("", childProfile, childHw, null);
-
-                if (parentPage != null) {
-                    newSub.platform = parentPage.platform;
-                    newSub.authType = parentPage.authType;
-                    newSub.authConfig = parentPage.authConfig;
-                    newSub.accountName = parentPage.accountName;
-                    newSub.customName = parentPage.customName;
-                    newSub.showSaveButton = parentPage.showSaveButton;
-                    newSub.accountId = parentPage.accountId;
-                    newSub.websiteAccountId = parentPage.websiteAccountId;
-                    newSub.title = (!TextUtils.isEmpty(parentPage.title) ? parentPage.title : "授权页面") + " (窗口)";
-                }
-
-                WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
-                transport.setWebView(newSub.webView);
-                resultMsg.sendToTarget();
-
-                if (createWindowListener != null) {
-                    createWindowListener.onCreateWindow(parentPage, newSub);
-                } else {
-                    switchToForeground(newSub.pageId);
-                }
-                return true;
+                // 移动端体验规范：子页面（各媒体平台/环境）所有跳转收拢在当前标签页内完成，绝不另开新标签页
+                return false;
             }
 
             @Override
             public void onCloseWindow(WebView window) {
                 Log.i(TAG, "Sub-page requested closeWindow: " + pageId);
-                ManagedPage page = pages.get(pageId);
-                if (closeWindowListener != null && page != null) {
-                    closeWindowListener.onCloseWindow(page);
-                } else {
-                    destroyPage(pageId);
+                if (window != null && window.canGoBack()) {
+                    window.goBack();
                 }
             }
         });
@@ -716,7 +687,8 @@ public class WebViewPool {
         settings.setAllowContentAccess(true);
         settings.setAllowFileAccessFromFileURLs(true);
         settings.setAllowUniversalAccessFromFileURLs(true);
-        settings.setSupportMultipleWindows(true);
+        // 移动端子页面单标签页机制：禁用多窗口弹出，所有链接与 window.open 均由当前 WebView 承载
+        settings.setSupportMultipleWindows(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
 
                 String effectiveUA = (customUserAgent != null && !customUserAgent.trim().isEmpty())
