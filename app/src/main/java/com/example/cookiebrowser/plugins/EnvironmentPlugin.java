@@ -5,8 +5,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.util.Log;
-import android.webkit.CookieManager;
 
+import com.example.cookiebrowser.CookieHelper;
 import com.example.cookiebrowser.MainActivity;
 import com.example.cookiebrowser.bridge.BridgeCallback;
 import com.example.cookiebrowser.bridge.IBridgePlugin;
@@ -168,22 +168,8 @@ public class EnvironmentPlugin implements IBridgePlugin {
                             }
 
                             if (cookies != null && cookies.length() > 0) {
-                                CookieManager cm = webViewPool.getCookieManager(profileName);
-                                for (int i = 0; i < cookies.length(); i++) {
-                                    JSONObject c = cookies.optJSONObject(i);
-                                    if (c != null) {
-                                        String domain = c.optString("domain", "");
-                                        String name = c.optString("name", "");
-                                        String val = c.optString("value", "");
-                                        if (!TextUtils.isEmpty(name) && !TextUtils.isEmpty(domain)) {
-                                            String cookieStr = name + "=" + val + "; Domain=" + domain + "; Path=/";
-                                            String host = domain.startsWith(".") ? domain.substring(1) : domain;
-                                            String cookieUrl = "https://" + host;
-                                            cm.setCookie(cookieUrl, cookieStr);
-                                        }
-                                    }
-                                }
-                                cm.flush();
+                                JSONArray origins = session == null ? null : session.optJSONArray("origins");
+                                CookieHelper.restoreAuthorizationCookies(webViewPool.getCookieManager(profileName), cookies, origins, targetUrl);
                             }
 
                             // 5. 自动切到前台展示该环境页面

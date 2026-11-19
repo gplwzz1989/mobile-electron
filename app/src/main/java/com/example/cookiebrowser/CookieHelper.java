@@ -8,7 +8,11 @@ import android.text.TextUtils;
 import android.util.Log;
 import android.webkit.CookieManager;
 
+import androidx.webkit.CookieManagerCompat;
+import androidx.webkit.WebViewFeature;
+
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
@@ -16,11 +20,17 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.TimeZone;
+import java.util.regex.Pattern;
 
 /**
  * 工业级 Cookie 读写辅助工具
@@ -31,6 +41,135 @@ public class CookieHelper {
 
     private static final String TAG = "CookieHelper";
     private static final long CHROMIUM_EPOCH_OFFSET_MICROS = 11644473600000000L;
+    private static final Pattern UNSAFE_COOKIE_ATTRIBUTE = Pattern.compile("[;\\x00-\\x1f\\x7f]");
+
+    /** 只从当前隔离会话读取授权来源的 Cookie，保留 WebView 返回的真实域和属性。 */
+    public static JSONArray captureAuthorizationCookies(CookieManager manager, List<String> origins, String pageUrl)
+            throws JSONException {
+        manager.flush();
+        Map<String, JSONObject> captured = new LinkedHashMap<>();
+        boolean hasAttributes = WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO);
+        List<String> urls = new ArrayList<>(origins);
+        if (hasAttributes && !TextUtils.isEmpty(pageUrl)) {
+            Uri page = Uri.parse(pageUrl);
+            String pageOrigin = page.getScheme() + "://" + page.getEncodedAuthority();
+            if (origins.contains(pageOrigin)) urls.add(page.buildUpon().clearQuery().fragment(null).build().toString());
+        }
+        for (String origin : urls) {
+            Uri url = Uri.parse(origin);
+            String host = url.getHost();
+            if (!"https".equalsIgnoreCase(url.getScheme()) || TextUtils.isEmpty(host)) continue;
+            if (hasAttributes) {
+                for (String cookie : CookieManagerCompat.getCookieInfo(manager, origin)) {
+                    addAuthorizationCookie(captured, host, cookie, true);
+                }
+            } else {
+                // 旧版 WebView 仅能提供当前 URL 的键值对，按精确主机隔离，不能推断共享域。
+                String header = manager.getCookie(origin);
+                if (header != null) for (String cookie : header.split(";")) {
+                    addAuthorizationCookie(captured, host, cookie, false);
+                }
+            }
+        }
+        return new JSONArray(captured.values());
+    }
+
+    private static void addAuthorizationCookie(Map<String, JSONObject> captured, String host,
+            String header, boolean hasAttributes) throws JSONException {
+        String[] parts = header.split(";");
+        int equals = parts[0].indexOf('=');
+        if (equals <= 0) return;
+        String name = parts[0].substring(0, equals).trim();
+        if (name.isEmpty()) return;
+        String domain = host;
+        String path = "/";
+        JSONObject cookie = new JSONObject()
+                .put("name", name)
+                .put("value", parts[0].substring(equals + 1).trim())
+                .put("secure", !hasAttributes);
+        for (int i = 1; i < parts.length; i++) {
+            String[] attribute = parts[i].trim().split("=", 2);
+            String key = attribute[0].toLowerCase(Locale.ROOT);
+            String value = attribute.length == 2 ? attribute[1].trim() : "";
+            switch (key) {
+                case "domain": domain = value.toLowerCase(Locale.ROOT); break;
+                case "path": if (value.startsWith("/")) path = value; break;
+                case "secure": cookie.put("secure", true); break;
+                case "httponly": cookie.put("httpOnly", true); break;
+                case "samesite": cookie.put("sameSite", value.toLowerCase(Locale.ROOT)); break;
+                case "partitioned": return;
+                case "expires":
+                    try {
+                        long expires = new SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss z", Locale.US)
+                                .parse(value).getTime() / 1000L;
+                        if (expires > 0) cookie.put("expirationDate", expires);
+                    } catch (ParseException ignored) {}
+                    break;
+                default: break;
+            }
+        }
+        String bareDomain = domain.startsWith(".") ? domain.substring(1) : domain;
+        boolean hostOnly = !domain.startsWith(".");
+        if (!host.equalsIgnoreCase(bareDomain) && (hostOnly || !host.endsWith("." + bareDomain))) return;
+        cookie.put("domain", domain).put("path", path).put("hostOnly", hostOnly);
+        captured.put(domain + "\n" + path + "\n" + name, cookie);
+    }
+
+    /** 从已校验来源恢复 Cookie，由原始 Domain 决定是否允许子域访问。 */
+    public static void restoreAuthorizationCookies(CookieManager manager, JSONArray cookies,
+            JSONArray origins, String entryUrl) {
+        List<String> allowedHosts = new ArrayList<>();
+        if (origins != null) {
+            for (int i = 0; i < origins.length(); i++) {
+                String host = Uri.parse(origins.optString(i)).getHost();
+                if (!TextUtils.isEmpty(host)) allowedHosts.add(host.toLowerCase(Locale.ROOT));
+            }
+        }
+        if (allowedHosts.isEmpty() && !TextUtils.isEmpty(entryUrl)) {
+            String host = Uri.parse(entryUrl).getHost();
+            if (!TextUtils.isEmpty(host)) allowedHosts.add(host.toLowerCase(Locale.ROOT));
+        }
+        SimpleDateFormat expiresFormat = new SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.US);
+        expiresFormat.setTimeZone(TimeZone.getTimeZone("GMT"));
+        for (int i = 0; i < cookies.length(); i++) {
+            JSONObject cookie = cookies.optJSONObject(i);
+            if (cookie == null || !cookie.isNull("partitionKey")) continue;
+            String name = cookie.optString("name", "");
+            String value = cookie.optString("value", "");
+            String domain = cookie.optString("domain", "").toLowerCase(Locale.ROOT);
+            boolean shared = domain.startsWith(".") && !cookie.optBoolean("hostOnly", false);
+            String host = domain.startsWith(".") ? domain.substring(1) : domain;
+            String path = cookie.optString("path", "/");
+            if (name.isEmpty() || name.matches(".*[\\s=,].*") || UNSAFE_COOKIE_ATTRIBUTE.matcher(name).find() ||
+                    UNSAFE_COOKIE_ATTRIBUTE.matcher(value).find() || UNSAFE_COOKIE_ATTRIBUTE.matcher(path).find() ||
+                    !host.matches("[a-z0-9-]+(?:\\.[a-z0-9-]+)*") || !path.startsWith("/")) continue;
+            boolean allowed = false;
+            for (String originHost : allowedHosts) {
+                if (originHost.equals(host) || (shared && originHost.endsWith("." + host))) {
+                    allowed = true;
+                    break;
+                }
+            }
+            if (!allowed) continue;
+
+            double expirationDate = cookie.optDouble("expirationDate", 0);
+            if (expirationDate > 0 && expirationDate * 1000 <= System.currentTimeMillis()) continue;
+            StringBuilder header = new StringBuilder(name).append('=').append(value).append("; Path=").append(path);
+            if (shared) header.append("; Domain=").append(domain);
+            if (cookie.optBoolean("secure")) header.append("; Secure");
+            if (cookie.optBoolean("httpOnly")) header.append("; HttpOnly");
+            if (expirationDate > 0 && !Double.isInfinite(expirationDate)) {
+                header.append("; Expires=").append(expiresFormat.format(new Date((long) (expirationDate * 1000))));
+            }
+            String sameSite = cookie.optString("sameSite").toLowerCase(Locale.ROOT);
+            if ("no_restriction".equals(sameSite)) sameSite = "none";
+            if ("lax".equals(sameSite) || "strict".equals(sameSite) || "none".equals(sameSite)) {
+                header.append("; SameSite=").append(sameSite);
+            }
+            manager.setCookie("https://" + host + "/", header.toString());
+        }
+        manager.flush();
+    }
 
     public static class CookieItem {
         public String name;

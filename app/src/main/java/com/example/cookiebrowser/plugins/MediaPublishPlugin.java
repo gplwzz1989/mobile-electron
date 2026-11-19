@@ -2,6 +2,7 @@ package com.example.cookiebrowser.plugins;
 
 import com.example.cookiebrowser.bridge.BridgeCallback;
 import com.example.cookiebrowser.bridge.IBridgePlugin;
+import com.example.cookiebrowser.core.NodeRuntimeManager;
 import com.example.cookiebrowser.security.DomainWhitelistManager;
 
 import org.json.JSONObject;
@@ -26,19 +27,33 @@ public class MediaPublishPlugin implements IBridgePlugin {
     public void handleAction(String callingUrl, String action, JSONObject params, BridgeCallback callback) throws Exception {
         switch (action) {
             case "capabilities":
-            case "allowLocalMedia":
             case "submit":
             case "options":
             case "read":
             case "cancel":
             case "resume":
                 // 对齐 media-platform 核心规范与各平台支持类型：由真实发布运行时提供。
-                // 节点执行层未装载时，能力查询、素材授权和任务操作统一返回未就绪。
-                callback.error(501, "移动端发布能力尚未接入，请使用桌面客户端发布。");
+                // 节点执行层未装载时，由宿主返回能力未就绪。
+                JSONObject rpc = new JSONObject().put("action", action).put("input", params);
+                NodeRuntimeManager.getInstance().invokeRpc("internal.mediaPublish", rpc, new NodeRuntimeManager.NodeRpcCallback() {
+                    @Override
+                    public void onSuccess(JSONObject result) {
+                        callback.success(result);
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        callback.error(503, "客户端发布操作尚未确认，请刷新任务状态。");
+                    }
+                });
+                break;
+
+            case "allowLocalMedia":
+                callback.error(422, "移动端发布请使用已上传素材。");
                 break;
 
             default:
-                callback.error(404, "MediaPublishPlugin 未知操作动作: " + action);
+                callback.error(404, "客户端不支持此发布操作。");
                 break;
         }
     }

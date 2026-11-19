@@ -140,7 +140,9 @@ public class NodeRuntimeManager {
                     try {
                         String[] args = new String[] {
                                 "node",
-                                mainJs.getAbsolutePath()
+                                mainJs.getAbsolutePath(),
+                                AppConfigManager.getInstance().getConfig().getDefaultUrl(),
+                                new File(mAppContext.getNoBackupFilesDir(), "media-publish").getAbsolutePath()
                         };
                         Log.i(TAG, "Starting Node.js main thread with entry: " + mainJs.getAbsolutePath());
                         mState = State.RUNNING;

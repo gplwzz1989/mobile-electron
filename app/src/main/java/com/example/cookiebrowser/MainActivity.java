@@ -328,7 +328,6 @@ public class MainActivity extends AppCompatActivity {
             pageEngine.registerPlugin(new EnvironmentPlugin(webViewPool, MainActivity.this));
             pageEngine.registerPlugin(new SessionPlugin(webViewPool));
             pageEngine.registerPlugin(new com.example.cookiebrowser.plugins.NodePlugin(MainActivity.this));
-            pageEngine.registerPlugin(new com.example.cookiebrowser.plugins.MediaPublishPlugin());
             pageEngine.registerPlugin(new com.example.cookiebrowser.plugins.TabsPlugin(webViewPool, MainActivity.this, pageEngine));
             pageEngine.registerPlugin(new com.example.cookiebrowser.plugins.PlatformPlugin(webViewPool, MainActivity.this, pageEngine));
             targetWebView.addJavascriptInterface(pageEngine, "AndroidBridge");
@@ -386,7 +385,7 @@ public class MainActivity extends AppCompatActivity {
         mainPlatformPlugin = new com.example.cookiebrowser.plugins.PlatformPlugin(webViewPool, this, bridgeEngine);
         bridgeEngine.registerPlugin(mainPlatformPlugin);
         bridgeEngine.registerPlugin(new com.example.cookiebrowser.plugins.NodePlugin(this));
-        bridgeEngine.registerPlugin(new com.example.cookiebrowser.plugins.MediaPublishPlugin());
+        bridgeEngine.enableMediaPublish(AppConfigManager.getInstance().getConfig().getDefaultUrl());
 
         com.example.cookiebrowser.core.IpcHub.getInstance().registerView("main", webView);
         com.example.cookiebrowser.core.IpcHub.getInstance().setWebViewPool(webViewPool);
@@ -999,65 +998,11 @@ public class MainActivity extends AppCompatActivity {
             }
 
             android.webkit.CookieManager cm = webViewPool.getCookieManager(page.profileName);
-            cm.flush();
-
-            org.json.JSONArray cookiesArr = new org.json.JSONArray();
-            for (String origin : origins) {
-                String cookieStr = cm.getCookie(origin);
-                if (TextUtils.isEmpty(cookieStr) && !TextUtils.isEmpty(currentUrl)) {
-                    cookieStr = cm.getCookie(currentUrl);
-                }
-                if (!TextUtils.isEmpty(cookieStr)) {
-                    String host = "";
-                    try {
-                        host = java.net.URI.create(origin).getHost();
-                    } catch (Exception ignored) {
-                        try { host = java.net.URI.create(currentUrl).getHost(); } catch (Exception ignored2) {}
-                    }
-                    String[] parts = cookieStr.split(";");
-                    for (String item : parts) {
-                        String trimmed = item.trim();
-                        int eqIdx = trimmed.indexOf('=');
-                        if (eqIdx > 0) {
-                            String cName = trimmed.substring(0, eqIdx).trim();
-                            String cVal = trimmed.substring(eqIdx + 1).trim();
-                            org.json.JSONObject c = new org.json.JSONObject();
-                            c.put("name", cName);
-                            c.put("value", cVal);
-                            c.put("domain", host);
-                            c.put("path", "/");
-                            c.put("secure", true);
-                            c.put("httpOnly", false);
-                            cookiesArr.put(c);
-                        }
-                    }
-                }
-            }
+            org.json.JSONArray cookiesArr = CookieHelper.captureAuthorizationCookies(cm, origins, currentUrl);
 
             if (page.webView != null) {
                 // 仅提取页面的 localStorage，不硬编码任何平台的 DOM 选择器
-                String extractStorageJs = "(function() {" +
-                        "  try {" +
-                        "    var s = {};" +
-                        "    for(var i=0; i<localStorage.length; i++) { var k = localStorage.key(i); s[k] = localStorage.getItem(k); }" +
-                        "    return JSON.stringify({ storage: s });" +
-                        "  } catch(e) { return '{}'; }" +
-                        "})()";
-
-                page.webView.evaluateJavascript(extractStorageJs, value -> {
-                    org.json.JSONObject storageObj = new org.json.JSONObject();
-                    try {
-                        if (value != null && !value.equals("null")) {
-                            String cleaned = value;
-                            if (cleaned.startsWith("\"") && cleaned.endsWith("\"")) {
-                                cleaned = cleaned.substring(1, cleaned.length() - 1).replace("\\\"", "\"").replace("\\\\", "\\");
-                            }
-                            org.json.JSONObject extracted = new org.json.JSONObject(cleaned);
-                            if (!origins.isEmpty() && extracted.has("storage")) {
-                                storageObj.put(origins.get(0), extracted.optJSONObject("storage"));
-                            }
-                        }
-                    } catch (Exception ignored) {}
+                SessionPlugin.captureStorage(page.webView, origins, storageObj -> {
 
                     // 委托 media-platform (内置 Node.js 运行时能力包) 统一完成平台授权判定与真实身份提取，严禁在 Java 原生层越权
                     org.json.JSONObject rpcParams = new org.json.JSONObject();
@@ -1117,7 +1062,7 @@ public class MainActivity extends AppCompatActivity {
                                     resultData.put("outcome", "valid");
                                     resultData.put("platform", platformObj);
                                     resultData.put("identity", identity);
-                                    resultData.put("packageVersion", "0.4.4");
+                                    resultData.put("packageVersion", rpcResult.optString("packageVersion"));
                                     resultData.put("cookies", cookiesArr);
                                     resultData.put("storage", storageObj);
 

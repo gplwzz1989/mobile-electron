@@ -158,12 +158,29 @@ bridge.rpc.handle('getAccountInfo', async (params) => {
       url: typeof params.url === 'string' ? params.url : undefined
     });
     console.log(`[NodeRuntime] Real getAccountInfo result for ${plat}:`, JSON.stringify(result));
-    return result;
+    return { ...result, packageVersion: runtime.version };
   } catch (err) {
     console.error(`[NodeRuntime] getAccountInfo execution error for ${plat}:`, err);
     return { ok: false, code: 'EXECUTION_ERROR', error: err.message || '获取账号身份异常' };
   }
 });
+
+// 发布执行由独立能力包承载，业务网页只通过受控媒体发布桥接调用。
+const { MediaPublishHost } = require('./media-publish-host');
+let mediaPublishHost;
+try {
+  if (process.argv[2] && process.argv[3]) {
+    mediaPublishHost = new MediaPublishHost({
+      directory: process.argv[3],
+      homeUrl: process.argv[2],
+      onEvent: event => bridge.channel.post('media-publish:event', event)
+    });
+  }
+} catch {
+  console.warn('[NodeRuntime] Media publish host initialization failed');
+}
+bridge.rpc.handle('internal.mediaPublish', ({ action, input }) => mediaPublishHost?.invoke(action, input) ??
+  { ok: false, code: 'CAPABILITY_UNAVAILABLE', error: '发布能力尚未就绪，请重启客户端。' });
 
 // 6. 向原生层广播就绪状态
 bridge.channel.post('ready', {

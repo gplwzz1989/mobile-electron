@@ -6,6 +6,8 @@ import android.os.Looper;
 import android.text.TextUtils;
 import android.util.Log;
 import android.webkit.CookieManager;
+import android.webkit.ValueCallback;
+import android.webkit.WebView;
 
 import com.example.cookiebrowser.CookieHelper;
 import com.example.cookiebrowser.bridge.BridgeCallback;
@@ -15,9 +17,9 @@ import com.example.cookiebrowser.core.WebViewPool;
 import com.example.cookiebrowser.security.DomainWhitelistManager;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -52,6 +54,22 @@ public class SessionPlugin implements IBridgePlugin {
 
     private final WebViewPool webViewPool;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    public static void captureStorage(WebView webView, List<String> origins, ValueCallback<JSONObject> callback) {
+        String script = "(function() { try { var s = Object.create(null); " +
+                "for(var i=0; i<localStorage.length; i++) { var k = localStorage.key(i); s[k] = localStorage.getItem(k); } " +
+                "return { origin: location.origin, storage: s }; } catch(e) { return null; } })()";
+        webView.evaluateJavascript(script, value -> {
+            JSONObject result = new JSONObject();
+            try {
+                JSONObject snapshot = new JSONObject(value == null ? "{}" : value);
+                String origin = snapshot.optString("origin");
+                JSONObject storage = snapshot.optJSONObject("storage");
+                if (origins.contains(origin) && storage != null) result.put(origin, storage);
+            } catch (JSONException ignored) {}
+            callback.onReceiveValue(result);
+        });
+    }
     private final Map<String, SessionJob> jobs = new ConcurrentHashMap<>();
 
     public SessionPlugin(WebViewPool webViewPool) {
@@ -145,70 +163,24 @@ public class SessionPlugin implements IBridgePlugin {
                 }
 
                 WebViewPool.ManagedPage page = webViewPool.getPage(job.tabId);
-                String profileName = page != null ? page.profileName : "default";
+                if (page == null || page.webView == null) {
+                    callback.error(404, "授权标签页已关闭，请重新发起授权。");
+                    return;
+                }
+                String profileName = page.profileName;
 
                 mainHandler.post(() -> {
                     try {
                         CookieManager cm = webViewPool.getCookieManager(profileName);
-                        cm.flush();
-
-                        JSONArray cookiesArr = new JSONArray();
-                        for (String origin : job.origins) {
-                            String cookieHeader = cm.getCookie(origin);
-                            if (!TextUtils.isEmpty(cookieHeader)) {
-                                String host = "";
-                                try {
-                                    host = URI.create(origin).getHost();
-                                } catch (Exception ignored) {}
-
-                                String[] parts = cookieHeader.split(";");
-                                for (String part : parts) {
-                                    String item = part.trim();
-                                    int eqIdx = item.indexOf('=');
-                                    if (eqIdx > 0) {
-                                        String name = item.substring(0, eqIdx).trim();
-                                        String val = item.substring(eqIdx + 1).trim();
-                                        JSONObject c = new JSONObject();
-                                        c.put("name", name);
-                                        c.put("value", val);
-                                        c.put("domain", host);
-                                        c.put("path", "/");
-                                        c.put("secure", true);
-                                        c.put("httpOnly", true);
-                                        cookiesArr.put(c);
-                                    }
-                                }
-                            }
-                        }
+                        JSONArray cookiesArr = CookieHelper.captureAuthorizationCookies(cm, job.origins, page.webView.getUrl());
 
                         // 如果目标 WebView 活跃，抓取当前 LocalStorage
-                        JSONObject storageMap = new JSONObject();
-                        if (page != null && page.webView != null) {
-                            page.webView.evaluateJavascript(
-                                    "(function() { try { var s = {}; for(var i=0; i<localStorage.length; i++) { var k = localStorage.key(i); s[k] = localStorage.getItem(k); } return JSON.stringify(s); } catch(e) { return '{}'; } })()",
-                                    lsJson -> {
-                                        try {
-                                            if (lsJson != null && !lsJson.equals("null")) {
-                                                String cleaned = lsJson;
-                                                if (cleaned.startsWith("\"") && cleaned.endsWith("\"")) {
-                                                    cleaned = cleaned.substring(1, cleaned.length() - 1).replace("\\\"", "\"");
-                                                }
-                                                if (!job.origins.isEmpty()) {
-                                                    storageMap.put(job.origins.get(0), new JSONObject(cleaned));
-                                                }
-                                            }
-                                        } catch (Exception ignored) {}
-
-                                        finishCapture(job, cookiesArr, storageMap, callback);
-                                    }
-                            );
-                        } else {
-                            finishCapture(job, cookiesArr, storageMap, callback);
-                        }
+                        captureStorage(page.webView, job.origins,
+                                storageMap -> finishCapture(job, cookiesArr, storageMap, callback));
 
                     } catch (Exception e) {
                         Log.e(TAG, "captureSession error: " + e.getMessage(), e);
-                        callback.error(500, "会话凭证捕获失败: " + e.getMessage());
+                        callback.error(500, "会话凭证采集失败，请重新授权。");
                     }
                 });
                 break;

@@ -1,6 +1,6 @@
 ;(function () {
   'use strict'
-  const version = '0.4.4'
+  const version = '0.4.7'
   // 发布脚本将各平台独立模块编译到此处，运行时不依赖 Node.js。
   const accountAdapters = (() => {                                                                                              
                                               
@@ -354,12 +354,14 @@ const accountAdapters                                 = {
   wangyihao: new WangyihaoAccountAdapter()
 }
 ; return accountAdapters })()
-  const getAccountInfo = (() => {                                                                                                        
+  const getAccountInfo = (() => {                                                                                                                                                     
                                                                            
                                                                                                                                  
                             
                      
                           
+                                   
+              
                       
                                                                      
  
@@ -443,9 +445,12 @@ async function getAccountInfo(input                  )                          
       const target = new URL(url)
       if (!allowedOrigins.includes(target.origin) || target.username || target.password) throw new Error('账号信息来源不匹配')
       const cookie = input.cookies.filter(item => {
-        const domain = item.domain?.replace(/^\./, '')
+        const domain = item.domain?.replace(/^\./, '').toLowerCase()
+        const domainCookie = item.domain?.startsWith('.') && item.hostOnly !== true
         const path = item.path || '/'
-        return domain && (target.hostname === domain || target.hostname.endsWith('.' + domain)) && (target.pathname === path || target.pathname.startsWith(path.endsWith('/') ? path : path + '/'))
+        return domain && (target.hostname === domain || (domainCookie && target.hostname.endsWith('.' + domain))) &&
+          (target.pathname === path || target.pathname.startsWith(path.endsWith('/') ? path : path + '/')) &&
+          (item.expirationDate === undefined || item.expirationDate <= 0 || item.expirationDate * 1000 > Date.now())
       }).map(item => `${item.name}=${item.value}`).join('; ')
       const response = await request({
         url: target.href,

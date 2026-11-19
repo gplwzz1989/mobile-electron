@@ -1,0 +1,243 @@
+'use strict';
+
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const maximumBytes = 16 * 1024 * 1024;
+const actions = {
+  capabilities: 'getCapabilities',
+  options: 'queryPublishOptions',
+  read: 'getPublishState',
+  cancel: 'cancelPublish',
+  resume: 'resumePublish',
+  submit: 'submitPublish'
+};
+
+function replyError(code, error) {
+  return { ok: false, code, error };
+}
+
+class MediaPublishHost {
+  constructor({ directory, homeUrl, onEvent }) {
+    this.home = new URL(homeUrl);
+    this.directory = path.join(directory, crypto.createHash('sha256').update(this.home.origin).digest('hex'));
+    this.onEvent = onEvent;
+    this.owners = new Map();
+    this.jobs = new Map();
+    this.ready = this.initialize().catch(() => {});
+  }
+
+  async initialize() {
+    if (this.home.protocol !== 'https:' &&
+        !(this.home.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(this.home.hostname))) return;
+
+    fs.mkdirSync(this.directory, { recursive: true, mode: 0o700 });
+    const stateFile = path.join(this.directory, 'host.json');
+    if (!fs.existsSync(stateFile)) {
+      this.save(stateFile, { clientId: crypto.randomUUID(), key: crypto.randomBytes(32).toString('hex'), owners: [] });
+    }
+    const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+    if (typeof state.clientId !== 'string' || !/^[a-f0-9]{64}$/.test(state.key) || !Array.isArray(state.owners)) return;
+    this.clientId = state.clientId;
+    this.key = state.key;
+    for (const owner of state.owners) {
+      this.owners.set(owner.taskId, owner);
+      if (owner.jobId) this.jobs.set(owner.jobId, owner);
+    }
+
+    const manifestFile = path.join(this.directory, 'node-manifest.json');
+    let cached;
+    try {
+      cached = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+      this.verified(cached);
+    } catch {
+      cached = undefined;
+    }
+
+    // 先检查受信发布源，更新失败时继续使用已校验的本机版本。
+    let candidate;
+    try {
+      const source = new URL('/api/platform-releases/node-manifest.json', this.home);
+      const signal = AbortSignal.timeout(9000);
+      const manifest = JSON.parse((await this.download(source, 65536, signal)).toString('utf8'));
+      this.validateManifest(manifest);
+      const version = manifest.version.split('.').map(Number);
+      const current = cached?.version.split('.').map(Number);
+      const firstDifference = current && version.findIndex((part, index) => part !== current[index]);
+      if (!current || (firstDifference !== -1 && version[firstDifference] > current[firstDifference])) {
+        const bytes = await this.download(new URL(manifest.entry.file, source), manifest.entry.bytes, signal);
+        this.checkBytes(bytes, manifest);
+        const file = this.packageFile(manifest);
+        this.save(file, bytes);
+        candidate = manifest;
+      }
+    } catch {
+      // 网络中断、清单不兼容或摘要不匹配均保留本机版本。
+    }
+
+    for (const manifest of [candidate, cached]) {
+      if (!manifest) continue;
+      try {
+        this.verified(manifest);
+        const core = require(this.packageFile(manifest));
+        if (core.apiVersion !== manifest.apiVersion || core.packageVersion !== manifest.version || typeof core.createMediaPlatform !== 'function') continue;
+        const service = core.createMediaPlatform({
+          state: { mode: 'file', directory: path.join(this.directory, 'state'), encryptionKey: Buffer.from(this.key, 'hex') },
+          onEvent: event => this.receive(event)
+        });
+        if (Object.values(actions).some(action => typeof service[action] !== 'function')) {
+          await service.dispose?.({ mode: 'drain' });
+          continue;
+        }
+        this.service = service;
+        this.manifest = manifest;
+        if (manifest === candidate) this.save(manifestFile, manifest);
+        return;
+      } catch {
+        // 有效的旧版仍可尝试载入。
+      }
+    }
+  }
+
+  validateManifest(manifest) {
+    const minimum = manifest?.runtime?.minVersion;
+    if (manifest?.format !== 'media-platform-node-release/1' || manifest.apiVersion !== 'media-platform-api/1' ||
+        manifest.runtime?.kind !== 'node' || typeof minimum !== 'string' || !/^\d+\.\d+\.\d+$/.test(minimum) ||
+        !/^\d+\.\d+\.\d+$/.test(manifest.version) || !/^[\w.-]+\.cjs$/.test(manifest.entry?.file) ||
+        !/^[a-f0-9]{64}$/.test(manifest.entry?.sha256) ||
+        !Number.isSafeInteger(manifest.entry?.bytes) || manifest.entry.bytes < 1 || manifest.entry.bytes > maximumBytes) throw Error();
+    const required = minimum.split('.').map(Number);
+    const installed = process.versions.node.split('.').map(Number);
+    const firstDifference = installed.findIndex((part, index) => part !== required[index]);
+    if (firstDifference !== -1 && installed[firstDifference] < required[firstDifference]) throw Error();
+  }
+
+  packageFile(manifest) {
+    return path.join(this.directory, manifest.entry.sha256 + '.cjs');
+  }
+
+  verified(manifest) {
+    this.validateManifest(manifest);
+    const file = this.packageFile(manifest);
+    if (fs.statSync(file).size !== manifest.entry.bytes) throw Error();
+    this.checkBytes(fs.readFileSync(file), manifest);
+  }
+
+  checkBytes(bytes, manifest) {
+    if (bytes.length !== manifest.entry.bytes || crypto.createHash('sha256').update(bytes).digest('hex') !== manifest.entry.sha256) throw Error();
+  }
+
+  async download(url, limit, signal) {
+    const response = await fetch(url, { redirect: 'error', signal });
+    if (!response.ok || !response.body) throw Error();
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of response.body) {
+      size += chunk.length;
+      if (size > limit) throw Error();
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks, size);
+  }
+
+  save(file, value) {
+    fs.writeFileSync(file + '.pending', Buffer.isBuffer(value) ? value : JSON.stringify(value), { mode: 0o600 });
+    fs.renameSync(file + '.pending', file);
+  }
+
+  persistOwners() {
+    this.save(path.join(this.directory, 'host.json'), { clientId: this.clientId, key: this.key, owners: Array.from(this.owners.values()) });
+  }
+
+  receive(event) {
+    const owner = this.owners.get(event.snapshot.taskId);
+    if (!owner || (owner.jobId && owner.jobId !== event.jobId)) return;
+    if (!owner.jobId) {
+      owner.jobId = event.jobId;
+      this.jobs.set(event.jobId, owner);
+      this.persistOwners();
+    }
+    this.onEvent(event);
+  }
+
+  async invoke(action, input) {
+    if (!Object.hasOwn(actions, action)) return replyError('CAPABILITY_UNAVAILABLE', '当前客户端不支持此发布操作。');
+    await this.ready;
+    if (!this.service) return replyError('CAPABILITY_UNAVAILABLE', '发布能力包尚未就绪，请检查网络后重启客户端。');
+    try {
+      if (action === 'submit') return await this.submit(input);
+      if (action === 'read') {
+        const { jobIds = [], taskIds = [], afterSequence } = input;
+        if (![jobIds, taskIds].every(ids => Array.isArray(ids) && ids.length <= 1000 && ids.every(id => typeof id === 'string'))) return replyError('INVALID_ARGUMENT', '发布任务读取参数无效。');
+        if (jobIds.some(id => !this.jobs.has(id))) return replyError('PERMISSION_DENIED', '此发布任务不属于当前客户端。');
+        const resolved = [...new Set([...jobIds, ...taskIds.map(id => this.owners.get(id)?.jobId).filter(Boolean)])];
+        const pendingTaskIds = taskIds.filter(id => !this.owners.get(id)?.jobId);
+        if (!resolved.length) return { ok: true, data: { snapshots: [], events: [], pendingTaskIds } };
+        const result = await this.service.getPublishState({ jobIds: resolved, afterSequence });
+        if (result.ok) result.data.pendingTaskIds = pendingTaskIds;
+        return this.reply(result);
+      }
+      if ((action === 'cancel' || action === 'resume') && !this.jobs.has(input.jobId)) return replyError('PERMISSION_DENIED', '此发布任务不属于当前客户端。');
+      if ((action === 'capabilities' || action === 'options') && input.contentType === 'article') return replyError('CONTENT_TYPE_UNSUPPORTED', '移动端暂不支持文章发布，请使用桌面客户端。');
+      const reply = this.reply(await this.service[actions[action]](input));
+      if (reply.ok && action === 'capabilities') {
+        reply.data = { ...reply.data, clientId: this.clientId, clientCapabilities: ['media-publish-video-input-v1'], runtime: this.manifest };
+      }
+      return reply;
+    } catch {
+      return replyError('MEDIA_RUNTIME_ERROR', '发布操作尚未确认，请刷新任务状态。');
+    }
+  }
+
+  async submit(input) {
+    if (input.protocol !== 'client-media/1' || typeof input.requestId !== 'string' || !Array.isArray(input.items) ||
+        !input.items.length || input.items.length > 100) return replyError('INVALID_ARGUMENT', '发布指令格式无效。');
+    const tasks = [];
+    const additions = new Map();
+    for (const item of input.items) {
+      const task = item?.task;
+      if (typeof item?.dispatchId !== 'string' || !item.dispatchId || typeof task?.taskId !== 'string' || !task.taskId) return replyError('INVALID_ARGUMENT', '发布指令缺少任务标识。');
+      if (task.contentType !== 'dynamic' && task.contentType !== 'video') return replyError('CONTENT_TYPE_UNSUPPORTED', '移动端暂不支持此发布类型。');
+      const assets = task.contentType === 'video'
+        ? [task.content?.video, task.content?.covers?.primary, ...(task.content?.covers?.horizontal ? [task.content.covers.horizontal] : [])]
+        : task.content?.images;
+      if (!Array.isArray(assets) || !assets.every(asset => this.validSource(asset?.source))) return replyError('ASSET_INVALID', '移动端发布需要当前工作空间的已上传素材。');
+      const previous = this.owners.get(task.taskId) || additions.get(task.taskId);
+      if (previous && (previous.dispatchId !== item.dispatchId || previous.origin !== this.home.origin)) return replyError('PERMISSION_DENIED', '发布任务已关联其他调用来源或执行批次。');
+      if (!previous) additions.set(task.taskId, { taskId: task.taskId, dispatchId: item.dispatchId, origin: this.home.origin });
+      tasks.push(task);
+    }
+    for (const [id, owner] of additions) this.owners.set(id, owner);
+    this.persistOwners();
+    const result = await this.service.submitPublish({ protocol: 'media-publish/1', requestId: input.requestId, tasks });
+    if (result.ok) {
+      for (const item of result.data.accepted) {
+        const owner = this.owners.get(item.taskId);
+        owner.jobId = item.jobId;
+        this.jobs.set(item.jobId, owner);
+      }
+      for (const item of result.data.rejected) {
+        if (additions.has(item.taskId) && !this.owners.get(item.taskId)?.jobId) this.owners.delete(item.taskId);
+      }
+      this.persistOwners();
+    }
+    return this.reply(result);
+  }
+
+  validSource(source) {
+    if (source?.kind !== 'url' || source.headers !== undefined || typeof source.url !== 'string') return false;
+    try {
+      const url = new URL(source.url);
+      return url.origin === this.home.origin && !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  }
+
+  reply(result) {
+    return result.ok ? result : replyError(result.error.code, result.error.message);
+  }
+}
+
+module.exports = { MediaPublishHost };

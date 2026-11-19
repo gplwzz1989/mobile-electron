@@ -2,16 +2,24 @@ package com.example.cookiebrowser.bridge;
 
 import android.os.Handler;
 import android.os.Looper;
+import android.net.Uri;
 import android.text.TextUtils;
 import android.util.Log;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
+import androidx.webkit.JavaScriptReplyProxy;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+
+import com.example.cookiebrowser.core.NodeRuntimeManager;
+import com.example.cookiebrowser.plugins.MediaPublishPlugin;
 import com.example.cookiebrowser.security.DomainWhitelistManager;
 
 import org.json.JSONObject;
 
 import java.lang.ref.WeakReference;
+import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -23,12 +31,16 @@ import java.util.concurrent.Executors;
 public class JsBridgeEngine {
 
     private static final String TAG = "JsBridgeEngine";
+    private static final String MEDIA_PUBLISH_CHANNEL = "NativeMediaPublish";
+    private static final String MEDIA_PUBLISH_EVENT = "media-publish:event";
 
     private final WeakReference<WebView> webViewRef;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService threadPool = Executors.newCachedThreadPool();
 
     private final Map<String, IBridgePlugin> pluginMap = new ConcurrentHashMap<>();
+    private NodeRuntimeManager.NodeEventListener mediaPublishListener;
+    private JavaScriptReplyProxy mediaPublishPage;
 
     public JsBridgeEngine(WebView webView) {
         this.webViewRef = new WeakReference<>(webView);
@@ -37,6 +49,76 @@ public class JsBridgeEngine {
     public void registerPlugin(IBridgePlugin plugin) {
         if (plugin != null) {
             pluginMap.put(plugin.getModuleName().toLowerCase(), plugin);
+        }
+    }
+
+    public void enableMediaPublish(String homeUrl) {
+        WebView homeView = webViewRef.get();
+        if (homeView == null || homeUrl == null || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
+        Uri home = Uri.parse(homeUrl);
+        String host = home.getHost();
+        String scheme = home.getScheme();
+        if (host == null || (!"https".equals(scheme) && !"http".equals(scheme))) return;
+        String origin = scheme + "://" + home.getEncodedAuthority();
+        MediaPublishPlugin plugin = new MediaPublishPlugin();
+        // WebMessageListener 提供真实来源与主框架标识，通用 AndroidBridge 不受理发布指令。
+        WebViewCompat.addWebMessageListener(homeView, MEDIA_PUBLISH_CHANNEL, Collections.singleton(origin),
+                (view, message, sourceOrigin, isMainFrame, reply) -> {
+                    if (!isMainFrame || !isMediaPublishHome(home, view.getUrl()) ||
+                            !DomainWhitelistManager.getInstance().checkPermission(view.getUrl(), plugin.getRequiredTier("capabilities"))) return;
+                    String requestId = "";
+                    try {
+                        String payload = message.getData();
+                        if (payload == null || payload.length() > 8 * 1024 * 1024) return;
+                        JSONObject request = new JSONObject(payload);
+                        requestId = request.getString("id");
+                        String id = requestId;
+                        String action = request.getString("action");
+                        JSONObject input = request.getJSONObject("params");
+                        mediaPublishPage = reply;
+                        plugin.handleAction(view.getUrl(), action, input, new BridgeCallback() {
+                            @Override
+                            public void success(JSONObject result) {
+                                sendMediaPublishReply(reply, id, 200, "操作成功", result);
+                            }
+
+                            @Override
+                            public void error(int code, String message) {
+                                sendMediaPublishReply(reply, id, code, message, new JSONObject());
+                            }
+                        });
+                    } catch (Exception error) {
+                        sendMediaPublishReply(reply, requestId, 400, "发布指令格式无效。", new JSONObject());
+                    }
+                });
+        mediaPublishListener = (event, payload) -> {
+            WebView view = webViewRef.get();
+            if (view == null || mediaPublishPage == null || !isMediaPublishHome(home, view.getUrl())) return;
+            try {
+                mediaPublishPage.postMessage(new JSONObject().put("event", event).put("data", payload).toString());
+            } catch (Exception error) {
+                Log.w(TAG, "Media publish event delivery failed");
+            }
+        };
+        NodeRuntimeManager.getInstance().registerEventListener(MEDIA_PUBLISH_EVENT, mediaPublishListener);
+    }
+
+    private boolean isMediaPublishHome(Uri home, String url) {
+        if (url == null) return false;
+        Uri page = Uri.parse(url);
+        String path = page.getEncodedPath();
+        String homePath = home.getEncodedPath();
+        return TextUtils.equals(home.getScheme(), page.getScheme())
+                && TextUtils.equals(home.getEncodedAuthority(), page.getEncodedAuthority())
+                && TextUtils.equals(TextUtils.isEmpty(homePath) ? "/" : homePath, TextUtils.isEmpty(path) ? "/" : path)
+                && TextUtils.equals(home.getEncodedQuery(), page.getEncodedQuery());
+    }
+
+    private void sendMediaPublishReply(JavaScriptReplyProxy reply, String id, int code, String message, JSONObject data) {
+        try {
+            reply.postMessage(new JSONObject().put("id", id).put("code", code).put("message", message).put("data", data).toString());
+        } catch (Exception error) {
+            Log.w(TAG, "Media publish reply delivery failed");
         }
     }
 
@@ -206,6 +288,12 @@ public class JsBridgeEngine {
     }
 
     public void destroy() {
+        if (mediaPublishListener != null) {
+            NodeRuntimeManager.getInstance().unregisterEventListener(MEDIA_PUBLISH_EVENT, mediaPublishListener);
+            mediaPublishPage = null;
+            WebView webView = webViewRef.get();
+            if (webView != null) WebViewCompat.removeWebMessageListener(webView, MEDIA_PUBLISH_CHANNEL);
+        }
         threadPool.shutdown();
         pluginMap.clear();
     }
@@ -316,7 +404,21 @@ public class JsBridgeEngine {
                 "            });\n" +
                 "\n" +
                 "            try {\n" +
-                "                if (window.AndroidBridge && typeof window.AndroidBridge.dispatch === 'function') {\n" +
+                "                if (module === 'mediaPublish') {\n" +
+                "                    var channel = window.NativeMediaPublish;\n" +
+                "                    if (!channel) {\n" +
+                "                        delete pendingRequests[reqId];\n" +
+                "                        clearTimeout(timer);\n" +
+                "                        resolve({ ok: false, code: 'CAPABILITY_UNAVAILABLE', error: '当前页面或系统组件不支持移动端发布。' });\n" +
+                "                        return;\n" +
+                "                    }\n" +
+                "                    channel.onmessage = function(message) {\n" +
+                "                        var response = JSON.parse(message.data);\n" +
+                "                        if (response.event) window.__onNativeRpcEvent(response);\n" +
+                "                        else window.__onNativeRpcResponse(response);\n" +
+                "                    };\n" +
+                "                    channel.postMessage(payload);\n" +
+                "                } else if (window.AndroidBridge && typeof window.AndroidBridge.dispatch === 'function') {\n" +
                 "                    window.AndroidBridge.dispatch(payload);\n" +
                 "                } else if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.NativeBridge) {\n" +
                 "                    window.webkit.messageHandlers.NativeBridge.postMessage(payload);\n" +

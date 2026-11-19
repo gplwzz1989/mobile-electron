@@ -64,6 +64,10 @@ public class NodePlugin implements IBridgePlugin {
                     return;
                 }
                 String rpcAction = params.optString("action", "");
+                if (rpcAction.startsWith("internal.")) {
+                    callback.error(403, "此操作仅允许客户端内部调用。");
+                    return;
+                }
                 if (rpcAction.isEmpty()) {
                     callback.error(400, "Missing required parameter 'action' for node.invoke");
                     return;
