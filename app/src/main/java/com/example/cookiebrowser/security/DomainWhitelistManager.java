@@ -230,6 +230,10 @@ public class DomainWhitelistManager {
     public boolean isThirdPartyPlatformHost(String host) {
         if (host == null || host.trim().isEmpty()) return false;
         String h = host.toLowerCase().trim();
+        // 主流短视频与社交媒体平台识别拦截（如 douyin.com, xiaohongshu.com 等）
+        for (String domain : new String[] {"douyin.com", "xiaohongshu.com", "kuaishou.com"}) {
+            if (h.equals(domain) || h.endsWith("." + domain)) return true;
+        }
         for (com.example.cookiebrowser.core.PlatformCatalog.Entry entry : com.example.cookiebrowser.core.PlatformCatalog.getAll()) {
             for (String origin : entry.origins) {
                 try {

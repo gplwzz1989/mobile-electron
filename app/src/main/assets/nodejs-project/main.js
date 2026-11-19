@@ -154,7 +154,8 @@ bridge.rpc.handle('getAccountInfo', async (params) => {
     const result = await runtime.getAccountInfo({
       platformKey: plat,
       cookies: Array.isArray(params.cookies) ? params.cookies : [],
-      storage: (params.storage && typeof params.storage === 'object') ? params.storage : {}
+      storage: (params.storage && typeof params.storage === 'object') ? params.storage : {},
+      url: typeof params.url === 'string' ? params.url : undefined
     });
     console.log(`[NodeRuntime] Real getAccountInfo result for ${plat}:`, JSON.stringify(result));
     return result;

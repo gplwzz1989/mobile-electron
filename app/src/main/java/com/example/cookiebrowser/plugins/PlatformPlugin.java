@@ -103,7 +103,6 @@ public class PlatformPlugin implements IBridgePlugin {
                 capabilities.put("session-document-v1");
                 capabilities.put("session-account-info-v1");
                 capabilities.put("session-restore-v1");
-                capabilities.put("media-publish-v1");
                 capabilities.put("browser-profile-v1");
                 res.put("capabilities", capabilities);
 

@@ -328,7 +328,7 @@ public class MainActivity extends AppCompatActivity {
             pageEngine.registerPlugin(new EnvironmentPlugin(webViewPool, MainActivity.this));
             pageEngine.registerPlugin(new SessionPlugin(webViewPool));
             pageEngine.registerPlugin(new com.example.cookiebrowser.plugins.NodePlugin(MainActivity.this));
-            pageEngine.registerPlugin(new com.example.cookiebrowser.plugins.MediaPublishPlugin(MainActivity.this));
+            pageEngine.registerPlugin(new com.example.cookiebrowser.plugins.MediaPublishPlugin());
             pageEngine.registerPlugin(new com.example.cookiebrowser.plugins.TabsPlugin(webViewPool, MainActivity.this, pageEngine));
             pageEngine.registerPlugin(new com.example.cookiebrowser.plugins.PlatformPlugin(webViewPool, MainActivity.this, pageEngine));
             targetWebView.addJavascriptInterface(pageEngine, "AndroidBridge");
@@ -386,7 +386,7 @@ public class MainActivity extends AppCompatActivity {
         mainPlatformPlugin = new com.example.cookiebrowser.plugins.PlatformPlugin(webViewPool, this, bridgeEngine);
         bridgeEngine.registerPlugin(mainPlatformPlugin);
         bridgeEngine.registerPlugin(new com.example.cookiebrowser.plugins.NodePlugin(this));
-        bridgeEngine.registerPlugin(new com.example.cookiebrowser.plugins.MediaPublishPlugin(this));
+        bridgeEngine.registerPlugin(new com.example.cookiebrowser.plugins.MediaPublishPlugin());
 
         com.example.cookiebrowser.core.IpcHub.getInstance().registerView("main", webView);
         com.example.cookiebrowser.core.IpcHub.getInstance().setWebViewPool(webViewPool);
@@ -1065,6 +1065,9 @@ public class MainActivity extends AppCompatActivity {
                         rpcParams.put("platformKey", finalPlatformKey);
                         rpcParams.put("cookies", cookiesArr);
                         rpcParams.put("storage", storageObj);
+                        if (!TextUtils.isEmpty(currentUrl)) {
+                            rpcParams.put("url", currentUrl);
+                        }
                     } catch (Exception ignored) {}
 
                     com.example.cookiebrowser.core.NodeRuntimeManager.getInstance().invokeRpc("getAccountInfo", rpcParams, new com.example.cookiebrowser.core.NodeRuntimeManager.NodeRpcCallback() {

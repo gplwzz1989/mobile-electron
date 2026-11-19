@@ -543,6 +543,29 @@ async function getAccountInfo(input                  )                          
       const identity = response.status >= 200 && response.status < 300 ? accountAdapters.bilibili.identity(data, response.url) : null
       if (identity) return { ok: true, identity }
     } else if (platform === 'wechat') {
+      const origin = 'https://mp.weixin.qq.com'
+      const originStorage = input.storage?.[origin]
+      const storedUrl = originStorage && typeof originStorage === 'object'
+        ? (originStorage                           ).__url__
+        : input.storage?.__url__
+      const readToken = (value         )         => {
+        if (typeof value !== 'string') return ''
+        try {
+          const url = new URL(value)
+          if (url.origin !== origin || url.pathname !== '/cgi-bin/home' || url.username || url.password) return ''
+          const token = url.searchParams.get('token') || ''
+          return /^[0-9a-zA-Z]{3,}$/.test(token) ? token : ''
+        } catch { return '' }
+      }
+      const token = readToken(input.url) || readToken(storedUrl)
+      if (token) {
+        const homeUrl = `https://mp.weixin.qq.com/cgi-bin/home?t=home/index&lang=zh_CN&token=${token}`
+        const homeResp = await read(homeUrl)
+        if (homeResp.status >= 200 && homeResp.status < 300) {
+          const identity = accountAdapters.wechat.identity(homeResp.body, homeResp.url || homeUrl)
+          if (identity) return { ok: true, identity }
+        }
+      }
       const response = await read('https://mp.weixin.qq.com/cgi-bin/loginpage?url=%2Fcgi-bin%2Fhome')
       if (response.status >= 200 && response.status < 300) {
         const identity = accountAdapters.wechat.identity(response.body, response.url)
