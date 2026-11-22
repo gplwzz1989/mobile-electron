@@ -182,6 +182,11 @@ try {
 bridge.rpc.handle('internal.mediaPublish', ({ action, input }) => mediaPublishHost?.invoke(action, input) ??
   { ok: false, code: 'CAPABILITY_UNAVAILABLE', error: '发布能力尚未就绪，请重启客户端。' });
 
+// AI 创作由同一个能力包承载；流式事件经独立通道回推网页，避免与发布事件混淆。
+bridge.rpc.handle('internal.aiCreate', ({ action, input }) => mediaPublishHost?.invokeAi(action, input, event => {
+  bridge.channel.post('ai-create:event', event);
+}) ?? { ok: false, code: 'CAPABILITY_UNAVAILABLE', error: 'AI 创作能力尚未就绪，请重启客户端。' });
+
 // 6. 向原生层广播就绪状态
 bridge.channel.post('ready', {
   status: 'ready',

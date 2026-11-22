@@ -91,6 +91,14 @@ class MediaPublishHost {
           continue;
         }
         this.service = service;
+        // 豆包 AI 创作函数与发布服务来自同一个能力包；单独保存，发布与创作互不干扰。
+        this.ai = {
+          text: typeof core.generateDoubaoText === 'function' ? core.generateDoubaoText : undefined,
+          image: typeof core.generateDoubaoImages === 'function' ? core.generateDoubaoImages : undefined,
+          music: typeof core.generateDoubaoMusic === 'function' ? core.generateDoubaoMusic : undefined,
+          article: typeof core.readDoubaoArticle === 'function' ? core.readDoubaoArticle : undefined,
+          deleteConversation: typeof core.deleteDoubaoConversation === 'function' ? core.deleteDoubaoConversation : undefined
+        };
         this.manifest = manifest;
         if (manifest === candidate) this.save(manifestFile, manifest);
         return;
@@ -187,6 +195,52 @@ class MediaPublishHost {
       return reply;
     } catch {
       return replyError('MEDIA_RUNTIME_ERROR', '发布操作尚未确认，请刷新任务状态。');
+    }
+  }
+
+  /** 豆包 AI 创作：与发布服务共用能力包，流式事件经 onAiEvent 回推网页。 */
+  async invokeAi(action, input, onAiEvent) {
+    await this.ready;
+    if (!this.ai || !this.ai.deleteConversation && !this.ai.text) {
+      return replyError('CAPABILITY_UNAVAILABLE', 'AI 创作能力包尚未就绪，请检查网络后重启客户端。');
+    }
+    try {
+      if (action === 'generate') {
+        const { kind, cookie, prompt, stream, requestId, envelope, ...rest } = input;
+        if (!['text', 'image', 'music'].includes(kind) || typeof cookie !== 'string' || !cookie ||
+            typeof prompt !== 'string' || !prompt.trim() || prompt.length > 10000) return replyError('INVALID_ARGUMENT', '创作参数无效。');
+        const generate = this.ai[kind];
+        if (typeof generate !== 'function') return replyError('CAPABILITY_UNAVAILABLE', '当前能力包不支持此创作类型，请更新客户端。');
+        const output = generate({ cookie, prompt, timeoutMs: 600000, ...(stream ? { stream: true } : {}), ...rest });
+        if (stream && output && typeof output[Symbol.asyncIterator] === 'function') {
+          let complete;
+          for await (const event of output) {
+            onAiEvent?.(event);
+            if (event?.type === 'complete') complete = event.result;
+          }
+          if (!complete) return replyError('INCOMPLETE_RESPONSE', '流式创作未返回完整结果。');
+          return { ok: true, data: complete };
+        }
+        return { ok: true, data: await output };
+      }
+      if (action === 'read-article') {
+        const { cookie, artifactId } = input;
+        if (typeof cookie !== 'string' || !cookie || typeof artifactId !== 'string' || !/^[a-zA-Z0-9]{10,100}$/.test(artifactId)) return replyError('INVALID_ARGUMENT', '文章附件编号无效。');
+        if (typeof this.ai.article !== 'function') return replyError('CAPABILITY_UNAVAILABLE', '当前能力包不支持读取文章附件，请更新客户端。');
+        return { ok: true, data: await this.ai.article({ cookie, artifactId, timeoutMs: 180000 }) };
+      }
+      if (action === 'delete-conversation') {
+        const { cookie, conversationId } = input;
+        if (typeof cookie !== 'string' || !cookie || typeof conversationId !== 'string' || !/^[a-zA-Z0-9]{6,40}$/.test(conversationId)) return replyError('INVALID_ARGUMENT', '待删除的会话编号无效。');
+        if (typeof this.ai.deleteConversation !== 'function') return replyError('CAPABILITY_UNAVAILABLE', '当前能力包不支持删除会话，请更新客户端。');
+        const result = await this.ai.deleteConversation({ cookie, conversationId, timeoutMs: 60000 });
+        return { ok: true, data: result };
+      }
+      return replyError('INVALID_ARGUMENT', '不支持的 AI 创作操作。');
+    } catch (error) {
+      const known = error || {};
+      return replyError(known.code && typeof known.code === 'string' ? known.code : 'AI_RUNTIME_ERROR',
+        known.name === 'DoubaoError' && typeof known.message === 'string' ? known.message : 'AI 创作失败，请检查账号登录状态后重试。');
     }
   }
 

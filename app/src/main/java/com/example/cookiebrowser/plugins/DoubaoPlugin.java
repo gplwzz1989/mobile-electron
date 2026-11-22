@@ -1,0 +1,175 @@
+package com.example.cookiebrowser.plugins;
+
+import android.net.Uri;
+import android.text.TextUtils;
+import android.util.Log;
+
+import com.example.cookiebrowser.bridge.BridgeCallback;
+import com.example.cookiebrowser.bridge.IBridgePlugin;
+import com.example.cookiebrowser.core.AppConfigManager;
+import com.example.cookiebrowser.core.CryptoEngine;
+import com.example.cookiebrowser.core.NodeRuntimeManager;
+import com.example.cookiebrowser.security.DomainWhitelistManager;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * 豆包 AI 创作桥接插件（ doubao AI create host plugin ）。
+ *
+ * 与 PC 基座 ai-create:* 对齐：网页通过启动请求签发的一次性加密信封调用豆包创作，
+ * 客户端解封出真实 Cookie 后，传入受控 Node 运行时中执行平台 HTTP / SSE 接口，
+ * 网页端绝不暴露明文 Cookie，本插件完成解密、受信校验与 RPC 转发。
+ */
+public class DoubaoPlugin implements IBridgePlugin {
+
+    private static final String TAG = "DoubaoPlugin";
+
+    @Override
+    public String getModuleName() {
+        return "aiCreate";
+    }
+
+    @Override
+    public int getRequiredTier(String action) {
+        return DomainWhitelistManager.TIER_2_CORE;
+    }
+
+    /** 仅允许固定的受信 SaaS 首页调用，禁止在第三方页面触发平台脚本。 */
+    private boolean isTrustedHome(String callingUrl) {
+        if (TextUtils.isEmpty(callingUrl)) return false;
+        try {
+            String home = AppConfigManager.getInstance().getConfig().getDefaultUrl();
+            if (TextUtils.isEmpty(home)) return false;
+            Uri expected = Uri.parse(home);
+            Uri actual = Uri.parse(callingUrl);
+            return TextUtils.equals(expected.getScheme(), actual.getScheme())
+                    && TextUtils.equals(expected.getEncodedAuthority(), actual.getEncodedAuthority());
+        } catch (Exception error) {
+            return false;
+        }
+    }
+
+    /**
+     * 从前端入参中解封并提取有效的豆包 Cookie。
+     * 优先通过启动信封解密，若参数中已含明文 Cookie（如内部直接调用）则直接复用。
+     */
+    private String resolveCookie(JSONObject params) {
+        if (params == null) return null;
+
+        // 1. 若 params 中已有明文 cookie，直接使用
+        String explicitCookie = params.optString("cookie", null);
+        if (!TextUtils.isEmpty(explicitCookie)) {
+            return explicitCookie;
+        }
+
+        // 2. 若带有加密信封与 requestId，通过 CryptoEngine 解封出 profile
+        String requestId = params.optString("requestId", null);
+        JSONObject envelope = params.optJSONObject("envelope");
+        if (!TextUtils.isEmpty(requestId) && envelope != null) {
+            try {
+                JSONObject profile = CryptoEngine.getInstance().decryptLaunchEnvelope(requestId, envelope);
+                if (profile != null) {
+                    JSONArray cookies = null;
+                    JSONObject session = profile.optJSONObject("session");
+                    if (session != null) {
+                        cookies = session.optJSONArray("cookies");
+                    }
+                    if (cookies == null) {
+                        cookies = profile.optJSONArray("cookies");
+                    }
+
+                    if (cookies != null && cookies.length() > 0) {
+                        long nowSec = System.currentTimeMillis() / 1000;
+                        StringBuilder cookieBuilder = new StringBuilder();
+                        for (int i = 0; i < cookies.length(); i++) {
+                            JSONObject c = cookies.optJSONObject(i);
+                            if (c == null) continue;
+                            String name = c.optString("name", "");
+                            String value = c.optString("value", "");
+                            String domain = c.optString("domain", "").toLowerCase();
+                            long exp = c.optLong("expirationDate", 0);
+                            if (exp > 0 && exp <= nowSec) continue; // 已过期
+                            if (TextUtils.isEmpty(name) || TextUtils.isEmpty(value)) continue;
+
+                            // 匹配豆包域名
+                            if (domain.contains("doubao.com")) {
+                                if (cookieBuilder.length() > 0) {
+                                    cookieBuilder.append("; ");
+                                }
+                                cookieBuilder.append(name).append("=").append(value);
+                            }
+                        }
+                        String extracted = cookieBuilder.toString();
+                        if (!TextUtils.isEmpty(extracted)) {
+                            return extracted;
+                        }
+                    }
+                }
+            } catch (Exception ex) {
+                Log.w(TAG, "解密启动信封提取豆包 Cookie 失败: " + ex.getMessage());
+            }
+        }
+
+        // 3. 兜底策略：尝试从系统 CookieManager 读取已登录的豆包 Cookie
+        try {
+            android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+            String webCookie = cm.getCookie("https://www.doubao.com");
+            if (!TextUtils.isEmpty(webCookie) && webCookie.contains("sessionid")) {
+                return webCookie;
+            }
+        } catch (Exception ignored) {}
+
+        return null;
+    }
+
+    @Override
+    public void handleAction(String callingUrl, String action, JSONObject params, BridgeCallback callback) throws Exception {
+        if (!isTrustedHome(callingUrl)) {
+            callback.error(403, "只有固定的受信首页可以调用 AI 创作功能。");
+            return;
+        }
+        switch (action) {
+            case "generate":
+            case "read-article":
+            case "delete-conversation":
+                JSONObject input = new JSONObject();
+                if (params != null) {
+                    // 复制原有入参（kind, prompt, stream, artifactId, conversationId 等）
+                    JSONArray names = params.names();
+                    if (names != null) {
+                        for (int i = 0; i < names.length(); i++) {
+                            String key = names.getString(i);
+                            input.put(key, params.get(key));
+                        }
+                    }
+                }
+
+                // 提取并装配真实 Cookie
+                String cookie = resolveCookie(params);
+                if (TextUtils.isEmpty(cookie)) {
+                    callback.error(401, "豆包登录状态为空或已失效，请重新授权账号后重试。");
+                    return;
+                }
+                input.put("cookie", cookie);
+
+                JSONObject rpc = new JSONObject().put("action", action).put("input", input);
+                NodeRuntimeManager.getInstance().invokeRpc("internal.aiCreate", rpc, new NodeRuntimeManager.NodeRpcCallback() {
+                    @Override
+                    public void onSuccess(JSONObject result) {
+                        callback.success(result);
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        callback.error(503, "AI 创作尚未确认，请检查客户端能力包后重试。");
+                    }
+                });
+                break;
+
+            default:
+                callback.error(404, "客户端不支持此 AI 创作操作。");
+                break;
+        }
+    }
+}

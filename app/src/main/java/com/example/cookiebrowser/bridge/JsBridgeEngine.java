@@ -33,6 +33,7 @@ public class JsBridgeEngine {
     private static final String TAG = "JsBridgeEngine";
     private static final String MEDIA_PUBLISH_CHANNEL = "NativeMediaPublish";
     private static final String MEDIA_PUBLISH_EVENT = "media-publish:event";
+    private static final String AI_CREATE_EVENT = "ai-create:event";
 
     private final WeakReference<WebView> webViewRef;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -41,9 +42,13 @@ public class JsBridgeEngine {
     private final Map<String, IBridgePlugin> pluginMap = new ConcurrentHashMap<>();
     private NodeRuntimeManager.NodeEventListener mediaPublishListener;
     private JavaScriptReplyProxy mediaPublishPage;
+    private NodeRuntimeManager.NodeEventListener aiCreateListener;
 
     public JsBridgeEngine(WebView webView) {
         this.webViewRef = new WeakReference<>(webView);
+        // 豆包创作事件走通用 RPC 事件通道（非 WebMessageListener），只需把 Node 事件转发给网页。
+        this.aiCreateListener = (event, payload) -> sendEvent(event, payload);
+        NodeRuntimeManager.getInstance().registerEventListener(AI_CREATE_EVENT, this.aiCreateListener);
     }
 
     public void registerPlugin(IBridgePlugin plugin) {
@@ -288,6 +293,10 @@ public class JsBridgeEngine {
     }
 
     public void destroy() {
+        if (aiCreateListener != null) {
+            NodeRuntimeManager.getInstance().unregisterEventListener(AI_CREATE_EVENT, aiCreateListener);
+            aiCreateListener = null;
+        }
         if (mediaPublishListener != null) {
             NodeRuntimeManager.getInstance().unregisterEventListener(MEDIA_PUBLISH_EVENT, mediaPublishListener);
             mediaPublishPage = null;
@@ -461,7 +470,8 @@ public class JsBridgeEngine {
                 "        'mobile-runtime-v1',\n" +
                 "        'biometrics',\n" +
                 "        'floating-window',\n" +
-                "        'platform-runtime-v3'\n" +
+                "        'platform-runtime-v3',\n" +
+                "        'doubao-ai-create-v1'\n" +
                 "    ];\n" +
                 "\n" +
                 "    var platformObj = {\n" +
@@ -668,6 +678,19 @@ public class JsBridgeEngine {
                 "        onMediaPublishEvent: function(input) {\n" +
                 "            if (!input || typeof input.listener !== 'function') return function() {};\n" +
                 "            return desktopBridge.events.on('media-publish:event', input.listener);\n" +
+                "        },\n" +
+                "        generateDoubao: function(input) {\n" +
+                "            return invoke('aiCreate', 'generate', input || {}, 600000);\n" +
+                "        },\n" +
+                "        readDoubaoArticle: function(input) {\n" +
+                "            return invoke('aiCreate', 'read-article', input || {}, 180000);\n" +
+                "        },\n" +
+                "        deleteDoubaoConversation: function(input) {\n" +
+                "            return invoke('aiCreate', 'delete-conversation', input || {}, 60000);\n" +
+                "        },\n" +
+                "        onDoubaoEvent: function(input) {\n" +
+                "            if (!input || typeof input.listener !== 'function') return function() {};\n" +
+                "            return desktopBridge.events.on('ai-create:event', input.listener);\n" +
                 "        },\n" +
                 "\n" +
                 "        tasks: {\n" +

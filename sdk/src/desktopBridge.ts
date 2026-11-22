@@ -95,6 +95,12 @@ export interface DesktopBridge {
     resumeMediaPublish(input: any): Promise<DesktopBridgeResult>;
     onMediaPublishEvent(input: { listener: (data: any) => void }): () => void;
 
+    /** 豆包 AI 创作：平台协议在受控能力包内执行，本桥接仅传参与回传事件。 */
+    generateDoubao(input: any): Promise<DesktopBridgeResult>;
+    readDoubaoArticle(input: any): Promise<DesktopBridgeResult>;
+    deleteDoubaoConversation(input: any): Promise<DesktopBridgeResult>;
+    onDoubaoEvent(input: { listener: (data: any) => void }): () => void;
+
     tasks: {
         execute(req?: any): Promise<DesktopBridgeResult>;
         query(req?: any): Promise<DesktopBridgeResult>;
@@ -127,9 +133,9 @@ export interface DesktopBridge {
 
 export function createDesktopBridge(client?: MobileElectronClient): DesktopBridge {
     const cli = client || new MobileElectronClient();
-    const safeInvoke = async <T = any>(module: string, action: string, params: Record<string, any> = {}): Promise<DesktopBridgeResult<T>> => {
+    const safeInvoke = async <T = any>(module: string, action: string, params: Record<string, any> = {}, timeoutMs?: number): Promise<DesktopBridgeResult<T>> => {
         try {
-            const raw = await cli.invoke<any>(module, action, params);
+            const raw = await cli.invoke<any>(module, action, params, timeoutMs);
             if (raw && typeof raw === 'object') {
                 if (raw.ok === false) {
                     return {
@@ -165,7 +171,8 @@ export function createDesktopBridge(client?: MobileElectronClient): DesktopBridg
         'mobile-runtime-v1',
         'biometrics',
         'floating-window',
-        'platform-runtime-v3'
+        'platform-runtime-v3',
+        'doubao-ai-create-v1'
     ];
 
     const platformObj: any = {
@@ -276,6 +283,14 @@ export function createDesktopBridge(client?: MobileElectronClient): DesktopBridg
         onMediaPublishEvent: (input: { listener: (data: any) => void }) => {
             if (!input || typeof input.listener !== 'function') return () => {};
             return cli.on('media-publish:event', input.listener);
+        },
+
+        generateDoubao: (input: any) => safeInvoke('aiCreate', 'generate', input || {}, 600000),
+        readDoubaoArticle: (input: any) => safeInvoke('aiCreate', 'read-article', input || {}, 180000),
+        deleteDoubaoConversation: (input: any) => safeInvoke('aiCreate', 'delete-conversation', input || {}, 60000),
+        onDoubaoEvent: (input: { listener: (data: any) => void }) => {
+            if (!input || typeof input.listener !== 'function') return () => {};
+            return cli.on('ai-create:event', input.listener);
         },
 
         tasks: {

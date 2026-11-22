@@ -385,6 +385,7 @@ public class MainActivity extends AppCompatActivity {
         mainPlatformPlugin = new com.example.cookiebrowser.plugins.PlatformPlugin(webViewPool, this, bridgeEngine);
         bridgeEngine.registerPlugin(mainPlatformPlugin);
         bridgeEngine.registerPlugin(new com.example.cookiebrowser.plugins.NodePlugin(this));
+        bridgeEngine.registerPlugin(new com.example.cookiebrowser.plugins.DoubaoPlugin());
         bridgeEngine.enableMediaPublish(AppConfigManager.getInstance().getConfig().getDefaultUrl());
 
         com.example.cookiebrowser.core.IpcHub.getInstance().registerView("main", webView);

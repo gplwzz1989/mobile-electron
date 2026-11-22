@@ -2657,9 +2657,9 @@ var NodeModule = class {
 // src/desktopBridge.ts
 function createDesktopBridge(client) {
   const cli = client || new MobileElectronClient();
-  const safeInvoke = async (module2, action, params = {}) => {
+  const safeInvoke = async (module2, action, params = {}, timeoutMs) => {
     try {
-      const raw = await cli.invoke(module2, action, params);
+      const raw = await cli.invoke(module2, action, params, timeoutMs);
       if (raw && typeof raw === "object") {
         if (raw.ok === false) {
           return {
@@ -2694,7 +2694,8 @@ function createDesktopBridge(client) {
     "mobile-runtime-v1",
     "biometrics",
     "floating-window",
-    "platform-runtime-v3"
+    "platform-runtime-v3",
+    "doubao-ai-create-v1"
   ];
   const platformObj = {
     name: platformName,
@@ -2797,6 +2798,14 @@ function createDesktopBridge(client) {
       if (!input || typeof input.listener !== "function") return () => {
       };
       return cli.on("media-publish:event", input.listener);
+    },
+    generateDoubao: (input) => safeInvoke("aiCreate", "generate", input || {}, 6e5),
+    readDoubaoArticle: (input) => safeInvoke("aiCreate", "read-article", input || {}, 18e4),
+    deleteDoubaoConversation: (input) => safeInvoke("aiCreate", "delete-conversation", input || {}, 6e4),
+    onDoubaoEvent: (input) => {
+      if (!input || typeof input.listener !== "function") return () => {
+      };
+      return cli.on("ai-create:event", input.listener);
     },
     tasks: {
       execute: (req = {}) => safeInvoke("tasks", "execute", req),
