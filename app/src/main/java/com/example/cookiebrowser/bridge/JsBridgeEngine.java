@@ -644,6 +644,9 @@ public class JsBridgeEngine {
                 "        allowLocalMedia: function(input) {\n" +
                 "            return invoke('mediaPublish', 'allowLocalMedia', input || {});\n" +
                 "        },\n" +
+                "        downloadOnlineResource: function(input) {\n" +
+                "            return invoke('file', 'downloadOnlineResource', input || {});\n" +
+                "        },\n" +
                 "        mediaPublishCapabilities: function(input) {\n" +
                 "            return invoke('mediaPublish', 'capabilities', input || {});\n" +
                 "        },\n" +

@@ -308,6 +308,99 @@ public class FilePlugin implements IBridgePlugin {
                         break;
                     }
 
+                    case "downloadOnlineResource": {
+                        String base64Str = params.optString("base64", "");
+                        String urlStr = params.optString("url", "");
+                        String filename = params.optString("filename", "");
+                        String mimeType = params.optString("mimeType", "");
+
+                        if (TextUtils.isEmpty(base64Str) && TextUtils.isEmpty(urlStr)) {
+                            callback.error(400, "Missing url or base64 parameter");
+                            return;
+                        }
+
+                        File dir = new File(context.getExternalFilesDir(null), "media-assets");
+                        if (!dir.exists()) {
+                            dir.mkdirs();
+                        }
+
+                        File destFile;
+                        long totalBytes = 0;
+
+                        if (!TextUtils.isEmpty(base64Str)) {
+                            byte[] bytes = Base64.decode(base64Str, Base64.DEFAULT);
+                            totalBytes = bytes.length;
+                            if (TextUtils.isEmpty(mimeType)) mimeType = "image/png";
+                            if (TextUtils.isEmpty(filename)) {
+                                String ext = "png";
+                                if (mimeType.contains("jpeg") || mimeType.contains("jpg")) ext = "jpg";
+                                else if (mimeType.contains("webp")) ext = "webp";
+                                filename = "res_" + System.currentTimeMillis() + "." + ext;
+                            }
+                            destFile = new File(dir, filename);
+                            try (FileOutputStream fos = new FileOutputStream(destFile)) {
+                                fos.write(bytes);
+                                fos.flush();
+                            }
+                        } else {
+                            URL u = new URL(urlStr);
+                            HttpURLConnection conn = (HttpURLConnection) u.openConnection();
+                            conn.setConnectTimeout(15000);
+                            conn.setReadTimeout(60000);
+                            conn.connect();
+
+                            int code = conn.getResponseCode();
+                            if (code >= 400) {
+                                callback.error(code, "HTTP download error: " + code);
+                                return;
+                            }
+
+                            if (TextUtils.isEmpty(mimeType)) {
+                                mimeType = conn.getContentType();
+                                if (mimeType != null && mimeType.contains(";")) {
+                                    mimeType = mimeType.split(";")[0].trim();
+                                }
+                            }
+
+                            if (TextUtils.isEmpty(filename)) {
+                                String pathSegment = Uri.parse(urlStr).getLastPathSegment();
+                                if (!TextUtils.isEmpty(pathSegment) && pathSegment.contains(".")) {
+                                    filename = pathSegment;
+                                } else {
+                                    String ext = "png";
+                                    if (mimeType != null) {
+                                        if (mimeType.contains("jpeg") || mimeType.contains("jpg")) ext = "jpg";
+                                        else if (mimeType.contains("mp3") || mimeType.contains("audio/mpeg")) ext = "mp3";
+                                        else if (mimeType.contains("mp4")) ext = "mp4";
+                                        else if (mimeType.contains("webp")) ext = "webp";
+                                    }
+                                    filename = "res_" + System.currentTimeMillis() + "." + ext;
+                                }
+                            }
+
+                            destFile = new File(dir, filename);
+                            try (InputStream in = new BufferedInputStream(conn.getInputStream());
+                                 FileOutputStream fos = new FileOutputStream(destFile)) {
+                                byte[] buffer = new byte[8192];
+                                int read;
+                                while ((read = in.read(buffer)) != -1) {
+                                    fos.write(buffer, 0, read);
+                                    totalBytes += read;
+                                }
+                                fos.flush();
+                            }
+                        }
+
+                        JSONObject res = new JSONObject();
+                        res.put("localPath", destFile.getAbsolutePath());
+                        res.put("fileName", destFile.getName());
+                        res.put("byteLength", totalBytes);
+                        res.put("mimeType", !TextUtils.isEmpty(mimeType) ? mimeType : "application/octet-stream");
+                        res.put("url", "local-media://local/?path=" + Uri.encode(destFile.getAbsolutePath()));
+                        callback.success(res);
+                        break;
+                    }
+
                     case "openFile": {
                         String relativePath = params.optString("path", "");
                         String directory = params.optString("directory", "documents");
