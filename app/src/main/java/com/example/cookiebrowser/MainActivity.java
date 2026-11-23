@@ -430,9 +430,35 @@ public class MainActivity extends AppCompatActivity {
                 handler.proceed(); // 解决老旧 Android 9 系统根证书过期导致的白屏
             }
 
+            private WebResourceResponse interceptLocalMedia(Uri uri) {
+                if (uri == null || !"local-media".equalsIgnoreCase(uri.getScheme())) return null;
+                try {
+                    String path = uri.getQueryParameter("path");
+                    if (TextUtils.isEmpty(path)) return null;
+                    java.io.File file = new java.io.File(path);
+                    if (!file.exists() || !file.isFile() || !file.canRead()) return null;
+                    String mimeType = "image/png";
+                    String lower = file.getName().toLowerCase();
+                    if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) mimeType = "image/jpeg";
+                    else if (lower.endsWith(".webp")) mimeType = "image/webp";
+                    else if (lower.endsWith(".gif")) mimeType = "image/gif";
+                    else if (lower.endsWith(".mp3")) mimeType = "audio/mpeg";
+                    else if (lower.endsWith(".mp4")) mimeType = "video/mp4";
+                    java.io.InputStream stream = new java.io.FileInputStream(file);
+                    java.util.Map<String, String> headers = new java.util.HashMap<>();
+                    headers.put("Access-Control-Allow-Origin", "*");
+                    return new WebResourceResponse(mimeType, "utf-8", 200, "OK", headers, stream);
+                } catch (Exception e) {
+                    Log.w("MainActivity", "interceptLocalMedia failed: " + e.getMessage());
+                    return null;
+                }
+            }
+
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                if (request != null) {
+                if (request != null && request.getUrl() != null) {
+                    WebResourceResponse localMediaResp = interceptLocalMedia(request.getUrl());
+                    if (localMediaResp != null) return localMediaResp;
                     WebResourceResponse sandboxResp = HotUpdateManager.getInstance().interceptSandboxResource(request.getUrl());
                     if (sandboxResp != null) return sandboxResp;
                 }
@@ -448,7 +474,10 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
                 if (url != null) {
-                    WebResourceResponse sandboxResp = HotUpdateManager.getInstance().interceptSandboxResource(Uri.parse(url));
+                    Uri uri = Uri.parse(url);
+                    WebResourceResponse localMediaResp = interceptLocalMedia(uri);
+                    if (localMediaResp != null) return localMediaResp;
+                    WebResourceResponse sandboxResp = HotUpdateManager.getInstance().interceptSandboxResource(uri);
                     if (sandboxResp != null) return sandboxResp;
                 }
                 if (webViewPool != null && webViewPool.getAssetLoader() != null && url != null) {

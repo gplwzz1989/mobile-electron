@@ -167,9 +167,16 @@ public class NodeRuntimeManager {
     }
 
     /**
-     * 发送异步 RPC 请求到 Node.js 并等待返回
+     * 发送异步 RPC 请求到 Node.js 并等待返回（默认 30 秒超时）
      */
     public void invokeRpc(String action, JSONObject params, NodeRpcCallback callback) {
+        invokeRpc(action, params, 30000L, callback);
+    }
+
+    /**
+     * 发送异步 RPC 请求到 Node.js 并等待返回（指定自定义超时，单位毫秒）
+     */
+    public void invokeRpc(String action, JSONObject params, long timeoutMs, NodeRpcCallback callback) {
         if (mState != State.RUNNING && mState != State.STARTING) {
             if (callback != null) {
                 callback.onError("Node.js runtime is not running (Current state: " + mState + ")");
@@ -181,13 +188,14 @@ public class NodeRuntimeManager {
         if (callback != null) {
             mPendingRpcRequests.put(requestId, callback);
 
-            // 15 秒超时保护
+            // 超时保护
+            long actualTimeout = timeoutMs > 0 ? timeoutMs : 30000L;
             mMainHandler.postDelayed(() -> {
                 NodeRpcCallback cb = mPendingRpcRequests.remove(requestId);
                 if (cb != null) {
                     cb.onError("Node.js RPC request timed out: " + action);
                 }
-            }, 15000);
+            }, actualTimeout);
         }
 
         try {

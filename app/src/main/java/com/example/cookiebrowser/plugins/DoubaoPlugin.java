@@ -154,7 +154,8 @@ public class DoubaoPlugin implements IBridgePlugin {
                 input.put("cookie", cookie);
 
                 JSONObject rpc = new JSONObject().put("action", action).put("input", input);
-                NodeRuntimeManager.getInstance().invokeRpc("internal.aiCreate", rpc, new NodeRuntimeManager.NodeRpcCallback() {
+                // AI 创作与长文生成需要充裕时间，设置 10 分钟 (600,000ms) 超时与平台接口对齐
+                NodeRuntimeManager.getInstance().invokeRpc("internal.aiCreate", rpc, 600000L, new NodeRuntimeManager.NodeRpcCallback() {
                     @Override
                     public void onSuccess(JSONObject result) {
                         callback.success(result);
@@ -162,7 +163,8 @@ public class DoubaoPlugin implements IBridgePlugin {
 
                     @Override
                     public void onError(String error) {
-                        callback.error(503, "AI 创作尚未确认，请检查客户端能力包后重试。");
+                        String msg = !TextUtils.isEmpty(error) ? error : "AI 创作尚未确认，请检查客户端能力包后重试。";
+                        callback.error(503, msg);
                     }
                 });
                 break;
