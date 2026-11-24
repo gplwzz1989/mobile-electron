@@ -447,7 +447,10 @@ public class MainActivity extends AppCompatActivity {
                     java.io.InputStream stream = new java.io.FileInputStream(file);
                     java.util.Map<String, String> headers = new java.util.HashMap<>();
                     headers.put("Access-Control-Allow-Origin", "*");
-                    return new WebResourceResponse(mimeType, "utf-8", 200, "OK", headers, stream);
+                    headers.put("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+                    headers.put("Cross-Origin-Resource-Policy", "cross-origin");
+                    String encoding = (mimeType.startsWith("text/") || mimeType.contains("json") || mimeType.contains("javascript") || mimeType.contains("svg")) ? "utf-8" : null;
+                    return new WebResourceResponse(mimeType, encoding, 200, "OK", headers, stream);
                 } catch (Exception e) {
                     Log.w("MainActivity", "interceptLocalMedia failed: " + e.getMessage());
                     return null;
@@ -572,6 +575,10 @@ public class MainActivity extends AppCompatActivity {
                 updateCookieBadge();
                 updatePagesBadge();
                 updateSecurityIndicator(url);
+                CookieManager.getInstance().flush();
+                if (webViewPool != null) {
+                    webViewPool.flushAllCookies();
+                }
                 if (com.example.cookiebrowser.security.DomainWhitelistManager.getInstance().isDesktopBridgeAllowed(url)) {
                     view.evaluateJavascript(JsBridgeEngine.generateDesktopBridgeScript(), null);
                 }
@@ -2755,6 +2762,10 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        CookieManager.getInstance().flush();
+        if (webViewPool != null) {
+            webViewPool.flushAllCookies();
+        }
         if (bridgeEngine != null) {
             try {
                 JSONObject stateJson = new JSONObject();
@@ -2766,7 +2777,20 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onStop() {
+        super.onStop();
+        CookieManager.getInstance().flush();
+        if (webViewPool != null) {
+            webViewPool.flushAllCookies();
+        }
+    }
+
+    @Override
     protected void onDestroy() {
+        CookieManager.getInstance().flush();
+        if (webViewPool != null) {
+            webViewPool.flushAllCookies();
+        }
         com.example.cookiebrowser.core.DouyinQrLoginManager.getInstance().stopMonitoring();
         if (bridgeEngine != null) {
             bridgeEngine.destroy();

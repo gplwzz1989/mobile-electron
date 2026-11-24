@@ -30,6 +30,7 @@ public class AppConfig {
 
     // 安全与白名单配置
     private final List<String> whitelist = new ArrayList<>();
+    private final List<String> saasDomains = new ArrayList<>();
     private boolean allowInsecureContent = true;
 
     // 热更清单地址
@@ -77,6 +78,15 @@ public class AppConfig {
                     String pattern = wlArray.optString(i);
                     if (pattern != null && !pattern.trim().isEmpty()) {
                         config.whitelist.add(pattern.trim());
+                    }
+                }
+            }
+            JSONArray saasArray = secObj.optJSONArray("saasDomains");
+            if (saasArray != null) {
+                for (int i = 0; i < saasArray.length(); i++) {
+                    String domain = saasArray.optString(i);
+                    if (domain != null && !domain.trim().isEmpty()) {
+                        config.saasDomains.add(domain.trim());
                     }
                 }
             }
@@ -155,6 +165,7 @@ public class AppConfig {
     public String getHardwarePreset() { return hardwarePreset; }
 
     public List<String> getWhitelist() { return whitelist; }
+    public List<String> getSaasDomains() { return new ArrayList<>(saasDomains); }
     public boolean isAllowInsecureContent() { return allowInsecureContent; }
 
     public String getUpdateManifestUrl() { return updateManifestUrl; }

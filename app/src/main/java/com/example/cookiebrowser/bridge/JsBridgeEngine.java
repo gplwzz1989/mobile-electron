@@ -732,6 +732,12 @@ public class JsBridgeEngine {
                 "        closeSession: function(payload) {\n" +
                 "            return invoke('session', 'close', payload || {});\n" +
                 "        },\n" +
+                "        dashboard: function() {\n" +
+                "            return invoke('tabs', 'dashboard', {});\n" +
+                "        },\n" +
+                "        flushCookies: function() {\n" +
+                "            return invoke('cookie', 'flush', {});\n" +
+                "        },\n" +
                 "\n" +
                 "        events: {\n" +
                 "            on: function(eventName, callback) {\n" +

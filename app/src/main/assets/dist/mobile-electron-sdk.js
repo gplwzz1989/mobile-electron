@@ -2796,6 +2796,8 @@ ${(params == null ? void 0 : params.description) || "\u6A21\u62DF\u6307\u7EB9/\u
       tabs: tabsFacade,
       selectTab: (id) => bridge.tabs.select(id),
       closeTab: (id) => bridge.tabs.close(id),
+      dashboard: () => bridge.tabs.dashboard(),
+      flushCookies: () => safeInvoke("cookie", "flush", {}),
       openAuthTab: (payload = {}) => bridge.tabs.openAuthTab(payload),
       openDevToolsTab: (id) => bridge.tabs.openDevTools(id),
       openDevTools: (req) => bridge.tabs.openDevTools(req),

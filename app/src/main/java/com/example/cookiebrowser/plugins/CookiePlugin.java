@@ -204,6 +204,20 @@ public class CookiePlugin implements IBridgePlugin {
                 break;
             }
 
+            case "flush": {
+                cm.flush();
+                if (webViewPool != null) {
+                    webViewPool.flushAllCookies();
+                }
+                try {
+                    JSONObject result = new JSONObject();
+                    result.put("success", true);
+                    result.put("profile", profileName);
+                    callback.success(result);
+                } catch (Exception ignored) {}
+                break;
+            }
+
             default:
                 callback.error(404, "Unknown action '" + action + "' in module 'cookie'");
                 break;

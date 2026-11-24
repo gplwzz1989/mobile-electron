@@ -643,6 +643,29 @@ public class WebViewPool {
     }
 
     /**
+     * 全量持久化刷新所有 CookieManager（含默认 Profile 与全部隔离 Profile，确保会话即时落盘）
+     */
+    public void flushAllCookies() {
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Exception ignored) {}
+
+        if (isMultiProfileSupported()) {
+            try {
+                List<String> names = ProfileStore.getInstance().getAllProfileNames();
+                for (String name : names) {
+                    try {
+                        Profile profile = ProfileStore.getInstance().getProfile(name);
+                        if (profile != null) {
+                            profile.getCookieManager().flush();
+                        }
+                    } catch (Exception ignored) {}
+                }
+            } catch (Exception ignored) {}
+        }
+    }
+
+    /**
      * 获取所有现存的 Profile 数据目录名称列表
      */
     public List<String> getAllProfileNames() {

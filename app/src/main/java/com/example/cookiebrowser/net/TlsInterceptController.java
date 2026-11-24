@@ -100,12 +100,26 @@ public class TlsInterceptController {
     private void applyProxyOverride(int port) {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
             try {
-                ProxyConfig proxyConfig = new ProxyConfig.Builder()
+                ProxyConfig.Builder builder = new ProxyConfig.Builder()
                         .addProxyRule("http://127.0.0.1:" + port)
                         .addBypassRule("localhost")
                         .addBypassRule("127.0.0.1")
-                        .addBypassRule("*.androidplatform.net")
-                        .build();
+                        .addBypassRule("*.androidplatform.net");
+
+                // SaaS 官方业务与认证域名直通，绝不走本地代理，确保会话与 Cookie 原生持久化
+                try {
+                    List<String> saasDomains = com.example.cookiebrowser.core.AppConfigManager.getInstance().getConfig().getSaasDomains();
+                    for (String d : saasDomains) {
+                        if (d != null && !d.trim().isEmpty()) {
+                            String trimmed = d.trim();
+                            builder.addBypassRule(trimmed);
+                            builder.addBypassRule("*." + trimmed);
+                        }
+                    }
+                } catch (Exception ignored) {}
+                builder.addBypassRule("*.xinmeitool.com");
+
+                ProxyConfig proxyConfig = builder.build();
 
                 ProxyController.getInstance().setProxyOverride(proxyConfig, Runnable::run, () -> {
                     isProxyOverrideActive = true;
@@ -132,6 +146,19 @@ public class TlsInterceptController {
             return false;
         }
         if (lower.contains("appassets.androidplatform.net") || lower.contains("localhost") || lower.contains("127.0.0.1")) {
+            return false;
+        }
+
+        // 排除 SaaS 业务自身域名（直接由系统原生网络栈直连，保护会话与 Cookie 完整性）
+        try {
+            List<String> saasDomains = com.example.cookiebrowser.core.AppConfigManager.getInstance().getConfig().getSaasDomains();
+            for (String domain : saasDomains) {
+                if (domain != null && !domain.trim().isEmpty() && lower.contains(domain.trim().toLowerCase())) {
+                    return false;
+                }
+            }
+        } catch (Exception ignored) {}
+        if (lower.contains("xinmeitool.com") || lower.contains("qijie")) {
             return false;
         }
 

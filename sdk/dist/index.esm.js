@@ -2709,6 +2709,8 @@ function createDesktopBridge(client) {
     tabs: tabsFacade,
     selectTab: (id) => bridge.tabs.select(id),
     closeTab: (id) => bridge.tabs.close(id),
+    dashboard: () => bridge.tabs.dashboard(),
+    flushCookies: () => safeInvoke("cookie", "flush", {}),
     openAuthTab: (payload = {}) => bridge.tabs.openAuthTab(payload),
     openDevToolsTab: (id) => bridge.tabs.openDevTools(id),
     openDevTools: (req) => bridge.tabs.openDevTools(req),

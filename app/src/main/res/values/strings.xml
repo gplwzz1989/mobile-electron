@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">栖界 (开发版)</string>
+    <string name="app_name">栖界</string>
     <string name="btn_export_cookie">导出 Cookie</string>
     <string name="btn_import_cookie">导入 Cookie</string>
     <string name="btn_go">前往</string>
