@@ -42,6 +42,67 @@ public class CookieHelper {
     private static final String TAG = "CookieHelper";
     private static final long CHROMIUM_EPOCH_OFFSET_MICROS = 11644473600000000L;
     private static final Pattern UNSAFE_COOKIE_ATTRIBUTE = Pattern.compile("[;\\x00-\\x1f\\x7f]");
+    private static final String PREFS_SESSION_VERSION = "session_restore_versions";
+
+    /** 解析目标地址及其关联认证域（如 ChatGPT 与 OpenAI 认证域），确保跨子域/关联域 Cookie 完整采集与恢复。 */
+    public static List<String> resolveRelatedOrigins(String pageUrl, List<String> baseOrigins) {
+        java.util.LinkedHashSet<String> result = new java.util.LinkedHashSet<>();
+        if (baseOrigins != null) {
+            for (String o : baseOrigins) {
+                if (!TextUtils.isEmpty(o)) result.add(o);
+            }
+        }
+        if (!TextUtils.isEmpty(pageUrl)) {
+            try {
+                Uri uri = Uri.parse(pageUrl);
+                if (!TextUtils.isEmpty(uri.getScheme()) && !TextUtils.isEmpty(uri.getEncodedAuthority())) {
+                    result.add(uri.getScheme() + "://" + uri.getEncodedAuthority());
+                }
+            } catch (Exception ignored) {}
+        }
+        for (String origin : new ArrayList<>(result)) {
+            try {
+                String host = Uri.parse(origin).getHost();
+                if (host == null) continue;
+                String lower = host.toLowerCase(Locale.ROOT);
+                if (lower.equals("chatgpt.com") || lower.endsWith(".chatgpt.com")
+                        || lower.equals("openai.com") || lower.endsWith(".openai.com")) {
+                    result.add("https://chatgpt.com");
+                    result.add("https://chat.openai.com");
+                    result.add("https://openai.com");
+                    result.add("https://auth.openai.com");
+                    result.add("https://auth0.openai.com");
+                }
+            } catch (Exception ignored) {}
+        }
+        return new ArrayList<>(result);
+    }
+
+    /** 判断指定 Profile 是否需要恢复该版本的云端会话快照，避免旧快照覆盖本机已刷新的登录态。 */
+    public static boolean shouldRestoreSessionVersion(Context context, String profileName, long version) {
+        if (context == null || TextUtils.isEmpty(profileName) || version <= 0) return true;
+        android.content.SharedPreferences prefs = context.getSharedPreferences(PREFS_SESSION_VERSION, Context.MODE_PRIVATE);
+        long saved = prefs.getLong(profileName, 0L);
+        return saved <= 0L || version > saved;
+    }
+
+    /** 记录指定 Profile 已恢复或本机已保存的会话版本号。 */
+    public static void markSessionVersion(Context context, String profileName, long version) {
+        if (context == null || TextUtils.isEmpty(profileName) || version <= 0) return;
+        android.content.SharedPreferences prefs = context.getSharedPreferences(PREFS_SESSION_VERSION, Context.MODE_PRIVATE);
+        long current = prefs.getLong(profileName, 0L);
+        if (version > current) {
+            prefs.edit().putLong(profileName, version).apply();
+        }
+    }
+
+    /** 本机主动保存最新会话后递增本地版本记录，防止下次打开时被服务端同版本或旧版本快照覆盖。 */
+    public static void bumpLocalSessionVersion(Context context, String profileName) {
+        if (context == null || TextUtils.isEmpty(profileName)) return;
+        android.content.SharedPreferences prefs = context.getSharedPreferences(PREFS_SESSION_VERSION, Context.MODE_PRIVATE);
+        long current = prefs.getLong(profileName, 0L);
+        prefs.edit().putLong(profileName, current + 1L).apply();
+    }
 
     /** 只从当前隔离会话读取授权来源的 Cookie，保留 WebView 返回的真实域和属性。 */
     public static JSONArray captureAuthorizationCookies(CookieManager manager, List<String> origins, String pageUrl)

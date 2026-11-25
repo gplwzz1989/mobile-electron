@@ -160,16 +160,26 @@ public class EnvironmentPlugin implements IBridgePlugin {
                             authCfg.put("accountName", page.accountName);
                             page.authConfig = authCfg;
 
-                            // 4. 恢复并写入账号隔离 Cookie (若有)
+                            // 4. 恢复并写入账号隔离 Cookie (若有，且未被本机更新版本覆盖)
                             JSONArray cookies = profile.optJSONArray("cookies");
                             JSONObject session = profile.optJSONObject("session");
                             if (cookies == null && session != null) {
                                 cookies = session.optJSONArray("cookies");
                             }
 
-                            if (cookies != null && cookies.length() > 0) {
+                            long sessionVersion = session != null ? session.optLong("version", 0L) : 0L;
+                            android.content.Context ctx = act != null ? act : (webViewPool != null ? webViewPool.getContext() : null);
+                            if (cookies != null && cookies.length() > 0 && CookieHelper.shouldRestoreSessionVersion(ctx, profileName, sessionVersion)) {
                                 JSONArray origins = session == null ? null : session.optJSONArray("origins");
-                                CookieHelper.restoreAuthorizationCookies(webViewPool.getCookieManager(profileName), cookies, origins, targetUrl);
+                                List<String> baseOrigins = new java.util.ArrayList<>();
+                                if (origins != null) {
+                                    for (int i = 0; i < origins.length(); i++) {
+                                        baseOrigins.add(origins.optString(i));
+                                    }
+                                }
+                                JSONArray resolvedOrigins = new JSONArray(CookieHelper.resolveRelatedOrigins(targetUrl, baseOrigins));
+                                CookieHelper.restoreAuthorizationCookies(webViewPool.getCookieManager(profileName), cookies, resolvedOrigins, targetUrl);
+                                CookieHelper.markSessionVersion(ctx, profileName, sessionVersion);
                             }
 
                             // 5. 自动切到前台展示该环境页面

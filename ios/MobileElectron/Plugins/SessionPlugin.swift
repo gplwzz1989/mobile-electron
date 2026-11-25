@@ -97,14 +97,25 @@ public class SessionPlugin: IBridgePlugin {
             store.getAllCookies { cookies in
                 var cookieList = [[String: Any]]()
                 for c in cookies {
-                    cookieList.append([
+                    var item: [String: Any] = [
                         "name": c.name,
                         "value": c.value,
                         "domain": c.domain,
                         "path": c.path,
                         "secure": c.isSecure,
                         "httpOnly": c.isHTTPOnly
-                    ])
+                    ]
+                    if let expiresDate = c.expiresDate {
+                        item["expirationDate"] = expiresDate.timeIntervalSince1970
+                    }
+                    if #available(iOS 13.0, *), let sameSitePolicy = c.sameSitePolicy {
+                        switch sameSitePolicy {
+                        case .lax: item["sameSite"] = "lax"
+                        case .strict: item["sameSite"] = "strict"
+                        default: item["sameSite"] = "unspecified"
+                        }
+                    }
+                    cookieList.append(item)
                 }
 
                 let snapshot: [String: Any] = [

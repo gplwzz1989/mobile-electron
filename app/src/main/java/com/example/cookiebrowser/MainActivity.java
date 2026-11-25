@@ -926,10 +926,14 @@ public class MainActivity extends AppCompatActivity {
     }
 
     public void saveTabAuthorization(WebViewPool.ManagedPage page, boolean manual) {
+        saveTabAuthorization(page, manual, false);
+    }
+
+    public void saveTabAuthorization(WebViewPool.ManagedPage page, boolean manual, boolean forceSync) {
         if (page == null) return;
         runOnUiThread(() -> {
             try {
-                if (!manual && page.hasPushedAuthUpdate) {
+                if (!manual && !forceSync && page.hasPushedAuthUpdate) {
                     return;
                 }
                 String currentUrl = (page.webView != null && page.webView.getUrl() != null) ? page.webView.getUrl() : page.url;
@@ -938,51 +942,53 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
                 android.webkit.CookieManager cm = webViewPool.getCookieManager(page.profileName);
-                cm.flush();
-                String cookieStr = cm.getCookie(currentUrl);
+                List<String> origins = CookieHelper.resolveRelatedOrigins(currentUrl, null);
+                org.json.JSONArray cookiesArr = CookieHelper.captureAuthorizationCookies(cm, origins, currentUrl);
 
-                org.json.JSONArray cookiesArr = new org.json.JSONArray();
-                if (!TextUtils.isEmpty(cookieStr)) {
-                    String host = "";
+                Runnable dispatchPayload = () -> {
                     try {
-                        host = java.net.URI.create(currentUrl).getHost();
-                    } catch (Exception ignored) {}
-                    String[] parts = cookieStr.split(";");
-                    for (String item : parts) {
-                        String trimmed = item.trim();
-                        int eqIdx = trimmed.indexOf('=');
-                        if (eqIdx > 0) {
-                            org.json.JSONObject c = new org.json.JSONObject();
-                            c.put("name", trimmed.substring(0, eqIdx).trim());
-                            c.put("value", trimmed.substring(eqIdx + 1).trim());
-                            c.put("domain", host);
-                            c.put("path", "/");
-                            c.put("secure", true);
-                            c.put("httpOnly", true);
-                            cookiesArr.put(c);
+                        if (cookiesArr.length() == 0 && !manual) return;
+                        final org.json.JSONObject[] storageHolder = new org.json.JSONObject[]{new org.json.JSONObject()};
+                        Runnable emit = () -> {
+                            try {
+                                String targetAccountId = !TextUtils.isEmpty(page.websiteAccountId) ? page.websiteAccountId : page.accountId;
+                                org.json.JSONObject payload = new org.json.JSONObject();
+                                payload.put("type", "custom".equals(page.authType) || "website".equals(page.platform) ? "custom" : "platform");
+                                payload.put("manual", manual);
+                                payload.put("websiteAccountId", targetAccountId);
+                                payload.put("accountId", targetAccountId);
+                                payload.put("tabId", page.pageId);
+                                payload.put("name", !TextUtils.isEmpty(page.customName) ? page.customName : page.accountName);
+                                payload.put("url", currentUrl);
+                                payload.put("cookies", cookiesArr);
+                                payload.put("storage", storageHolder[0]);
+                                payload.put("timestamp", System.currentTimeMillis());
+
+                                if (bridgeEngine != null) {
+                                    bridgeEngine.broadcastEvent("authorization:saved", payload);
+                                }
+                                page.hasPushedAuthUpdate = true;
+                                CookieHelper.bumpLocalSessionVersion(MainActivity.this, page.profileName);
+                                if (manual) {
+                                    android.widget.Toast.makeText(this, "网站登录信息已保存并同步！", android.widget.Toast.LENGTH_SHORT).show();
+                                }
+                            } catch (Exception e) {
+                                Log.e("MainActivity", "组装网站授权结果异常: " + e.getMessage(), e);
+                            }
+                        };
+                        if (page.webView != null) {
+                            SessionPlugin.captureStorage(page.webView, origins, storageObj -> {
+                                if (storageObj != null) storageHolder[0] = storageObj;
+                                emit.run();
+                            });
+                        } else {
+                            emit.run();
                         }
+                    } catch (Exception e) {
+                        Log.e("MainActivity", "保存标签授权凭据异常: " + e.getMessage(), e);
                     }
-                }
-
-                String targetAccountId = !TextUtils.isEmpty(page.websiteAccountId) ? page.websiteAccountId : page.accountId;
-                org.json.JSONObject payload = new org.json.JSONObject();
-                payload.put("type", "custom".equals(page.authType) || "website".equals(page.platform) ? "custom" : "platform");
-                payload.put("manual", manual);
-                payload.put("websiteAccountId", targetAccountId);
-                payload.put("accountId", targetAccountId);
-                payload.put("tabId", page.pageId);
-                payload.put("name", !TextUtils.isEmpty(page.customName) ? page.customName : page.accountName);
-                payload.put("url", currentUrl);
-                payload.put("cookies", cookiesArr);
-                payload.put("timestamp", System.currentTimeMillis());
-
-                if (bridgeEngine != null) {
-                    bridgeEngine.broadcastEvent("authorization:saved", payload);
-                }
-                page.hasPushedAuthUpdate = true;
-                if (manual) {
-                    android.widget.Toast.makeText(this, "网站登录信息已保存并同步！", android.widget.Toast.LENGTH_SHORT).show();
-                }
+                };
+                dispatchPayload.run();
             } catch (Exception e) {
                 Log.e("MainActivity", "保存标签授权凭据异常: " + e.getMessage(), e);
             }
@@ -1161,6 +1167,10 @@ public class MainActivity extends AppCompatActivity {
 
             // 安全防护：在销毁前，先从活动 Tab 容器中解绑该 WebView，防止 View 树引用与非法状态
             WebViewPool.ManagedPage closingPage = webViewPool.getPage(pageId);
+            if (closingPage != null && ("custom".equals(closingPage.authType) || "website".equals(closingPage.platform))
+                    && (!TextUtils.isEmpty(closingPage.websiteAccountId) || !TextUtils.isEmpty(closingPage.accountId))) {
+                saveTabAuthorization(closingPage, false, true);
+            }
             if (closingPage != null && closingPage.webView != null) {
                 if (containerActiveTabWebview != null) {
                     containerActiveTabWebview.removeView(closingPage.webView);

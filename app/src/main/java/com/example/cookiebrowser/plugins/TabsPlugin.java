@@ -388,22 +388,21 @@ public class TabsPlugin implements IBridgePlugin {
                                     customUA = decrypted.optString("userAgent", null);
 
                                     JSONArray cookies = decrypted.optJSONArray("cookies");
+                                    JSONObject sessionObj = decrypted.optJSONObject("session");
+                                    if (cookies == null && sessionObj != null) {
+                                        cookies = sessionObj.optJSONArray("cookies");
+                                    }
                                     if (cookies != null && cookies.length() > 0) {
                                         android.webkit.CookieManager cm = webViewPool.getCookieManager(targetProfile);
-                                        for (int i = 0; i < cookies.length(); i++) {
-                                            JSONObject c = cookies.optJSONObject(i);
-                                            if (c != null) {
-                                                String domain = c.optString("domain", "");
-                                                String cName = c.optString("name", "");
-                                                String val = c.optString("value", "");
-                                                if (!TextUtils.isEmpty(cName) && !TextUtils.isEmpty(domain)) {
-                                                    String cookieStr = cName + "=" + val + "; Domain=" + domain + "; Path=/";
-                                                    String host = domain.startsWith(".") ? domain.substring(1) : domain;
-                                                    cm.setCookie("https://" + host, cookieStr);
-                                                }
+                                        List<String> baseOrigins = new java.util.ArrayList<>();
+                                        JSONArray originsJson = sessionObj != null ? sessionObj.optJSONArray("origins") : null;
+                                        if (originsJson != null) {
+                                            for (int i = 0; i < originsJson.length(); i++) {
+                                                baseOrigins.add(originsJson.optString(i));
                                             }
                                         }
-                                        cm.flush();
+                                        JSONArray resolvedOrigins = new JSONArray(com.example.cookiebrowser.CookieHelper.resolveRelatedOrigins(url, baseOrigins));
+                                        com.example.cookiebrowser.CookieHelper.restoreAuthorizationCookies(cm, cookies, resolvedOrigins, url);
                                     }
                                 }
                             } catch (Exception ex) {
