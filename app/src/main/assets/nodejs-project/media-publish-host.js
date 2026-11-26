@@ -25,7 +25,9 @@ class MediaPublishHost {
     this.onEvent = onEvent;
     this.owners = new Map();
     this.jobs = new Map();
-    this.ready = this.initialize().catch(() => {});
+    this.ready = this.initialize().catch(err => {
+      console.error('[MediaPublishHost] initialize error:', err);
+    });
   }
 
   async initialize() {
@@ -72,8 +74,9 @@ class MediaPublishHost {
         this.save(file, bytes);
         candidate = manifest;
       }
-    } catch {
+    } catch (err) {
       // 网络中断、清单不兼容或摘要不匹配均保留本机版本。
+      console.warn('[MediaPublishHost] check update failed:', err?.message || err);
     }
 
     for (const manifest of [candidate, cached]) {
@@ -91,19 +94,22 @@ class MediaPublishHost {
           continue;
         }
         this.service = service;
-        // 豆包 AI 创作函数与发布服务来自同一个能力包；单独保存，发布与创作互不干扰。
+        // 豆包与 ChatGPT AI 创作函数与发布服务来自同一个能力包；单独保存，发布与创作互不干扰。
         this.ai = {
           text: typeof core.generateDoubaoText === 'function' ? core.generateDoubaoText : undefined,
           image: typeof core.generateDoubaoImages === 'function' ? core.generateDoubaoImages : undefined,
           music: typeof core.generateDoubaoMusic === 'function' ? core.generateDoubaoMusic : undefined,
           article: typeof core.readDoubaoArticle === 'function' ? core.readDoubaoArticle : undefined,
-          deleteConversation: typeof core.deleteDoubaoConversation === 'function' ? core.deleteDoubaoConversation : undefined
+          deleteConversation: typeof core.deleteDoubaoConversation === 'function' ? core.deleteDoubaoConversation : undefined,
+          chatgptImage: typeof core.generateChatGPTImages === 'function' ? core.generateChatGPTImages : undefined,
+          deleteChatGPTConversation: typeof core.deleteChatGPTConversation === 'function' ? core.deleteChatGPTConversation : undefined
         };
         this.manifest = manifest;
         if (manifest === candidate) this.save(manifestFile, manifest);
         return;
-      } catch {
+      } catch (err) {
         // 有效的旧版仍可尝试载入。
+        console.error('[MediaPublishHost] load candidate failed:', manifest?.version, err?.stack || err);
       }
     }
   }
@@ -198,30 +204,77 @@ class MediaPublishHost {
     }
   }
 
-  /** 豆包 AI 创作：与发布服务共用能力包，流式事件经 onAiEvent 回推网页。 */
+  formatChatGPTImage(image) {
+    const url = `data:${image.mimeType};base64,${image.base64}`;
+    return {
+      id: typeof image.id === 'string' && image.id.startsWith('chatgpt-') ? image.id : `chatgpt-${image.id}`,
+      mimeType: image.mimeType,
+      width: image.width,
+      height: image.height,
+      url,
+      originalUrl: url,
+      previewUrl: url
+    };
+  }
+
+  formatChatGPTResult(raw) {
+    const record = raw && typeof raw === 'object' ? raw : {};
+    const images = Array.isArray(record.images) ? record.images.map(image => this.formatChatGPTImage(image)) : [];
+    return {
+      platform: 'chatgpt',
+      text: '',
+      images,
+      music: [],
+      ...(record.conversation?.id ? { conversation: record.conversation } : {})
+    };
+  }
+
+  /** AI 创作：与发布服务共用能力包，流式事件经 onAiEvent 回推网页。 */
   async invokeAi(action, input, onAiEvent) {
     await this.ready;
-    if (!this.ai || !this.ai.deleteConversation && !this.ai.text) {
+    if (!this.ai || (!this.ai.deleteConversation && !this.ai.text && !this.ai.chatgptImage)) {
       return replyError('CAPABILITY_UNAVAILABLE', 'AI 创作能力包尚未就绪，请检查网络后重启客户端。');
     }
     try {
-      if (action === 'generate') {
-        const { kind, cookie, prompt, stream, requestId, envelope, ...rest } = input;
-        if (!['text', 'image', 'music'].includes(kind) || typeof cookie !== 'string' || !cookie ||
+      if (action === 'generate' || action === 'generate-chatgpt-image') {
+        const isChatGPT = action === 'generate-chatgpt-image';
+        const { kind, cookie, prompt, stream, userAgent, requestId, envelope, ...rest } = input || {};
+        const validKind = isChatGPT ? kind === 'image' : ['text', 'image', 'music'].includes(kind);
+        if (!validKind || typeof cookie !== 'string' || !cookie ||
             typeof prompt !== 'string' || !prompt.trim() || prompt.length > 10000) return replyError('INVALID_ARGUMENT', '创作参数无效。');
-        const generate = this.ai[kind];
-        if (typeof generate !== 'function') return replyError('CAPABILITY_UNAVAILABLE', '当前能力包不支持此创作类型，请更新客户端。');
-        const output = generate({ cookie, prompt, timeoutMs: 600000, ...(stream ? { stream: true } : {}), ...rest });
+        const generate = isChatGPT ? this.ai.chatgptImage : this.ai[kind];
+        if (typeof generate !== 'function') return replyError('CAPABILITY_UNAVAILABLE', isChatGPT ? '当前能力包尚未支持 ChatGPT 图片创作，请更新客户端或能力包。' : '当前能力包不支持此创作类型，请更新客户端。');
+        const output = generate({
+          cookie,
+          prompt: prompt.trim(),
+          timeoutMs: 600000,
+          ...(isChatGPT && typeof userAgent === 'string' && userAgent.trim() ? { userAgent: userAgent.trim() } : {}),
+          ...(stream ? { stream: true } : {}),
+          ...(!isChatGPT ? rest : {})
+        });
         if (stream && output && typeof output[Symbol.asyncIterator] === 'function') {
           let complete;
-          for await (const event of output) {
-            onAiEvent?.(event);
-            if (event?.type === 'complete') complete = event.result;
+          for await (const rawEvent of output) {
+            if (isChatGPT) {
+              if (rawEvent?.type === 'image' && rawEvent.image) {
+                onAiEvent?.({ type: 'image', image: this.formatChatGPTImage(rawEvent.image) });
+                continue;
+              }
+              if (rawEvent?.type === 'complete') {
+                complete = this.formatChatGPTResult(rawEvent.result);
+                onAiEvent?.({ type: 'complete', result: complete });
+                continue;
+              }
+            } else if (rawEvent?.type === 'complete') {
+              complete = rawEvent.result;
+            }
+            onAiEvent?.(rawEvent);
           }
           if (!complete) return replyError('INCOMPLETE_RESPONSE', '流式创作未返回完整结果。');
           return { ok: true, data: complete };
         }
-        return { ok: true, data: await output };
+        const rawResult = await output;
+        return { ok: true, data: isChatGPT ? this.formatChatGPTResult(rawResult) : rawResult };
       }
       if (action === 'read-article') {
         const { cookie, artifactId } = input;
@@ -236,11 +289,24 @@ class MediaPublishHost {
         const result = await this.ai.deleteConversation({ cookie, conversationId, timeoutMs: 60000 });
         return { ok: true, data: result };
       }
+      if (action === 'delete-chatgpt-conversation') {
+        const { cookie, conversationId, userAgent } = input || {};
+        if (typeof cookie !== 'string' || !cookie || typeof conversationId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(conversationId)) return replyError('INVALID_ARGUMENT', '待删除的 ChatGPT 会话编号无效。');
+        if (typeof this.ai.deleteChatGPTConversation !== 'function') return replyError('CAPABILITY_UNAVAILABLE', '当前能力包尚未支持删除 ChatGPT 会话，请更新客户端或能力包。');
+        const result = await this.ai.deleteChatGPTConversation({
+          cookie,
+          conversationId,
+          timeoutMs: 60000,
+          ...(typeof userAgent === 'string' && userAgent.trim() ? { userAgent: userAgent.trim() } : {})
+        });
+        return { ok: true, data: result };
+      }
       return replyError('INVALID_ARGUMENT', '不支持的 AI 创作操作。');
     } catch (error) {
       const known = error || {};
+      const isKnownAiError = known.name === 'DoubaoError' || known.name === 'ChatGPTError';
       return replyError(known.code && typeof known.code === 'string' ? known.code : 'AI_RUNTIME_ERROR',
-        known.name === 'DoubaoError' && typeof known.message === 'string' ? known.message : 'AI 创作失败，请检查账号登录状态后重试。');
+        isKnownAiError && typeof known.message === 'string' ? known.message : 'AI 创作失败，请检查账号登录状态后重试。');
     }
   }
 

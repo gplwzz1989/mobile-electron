@@ -51,16 +51,38 @@ public class DoubaoPlugin implements IBridgePlugin {
     }
 
     /**
-     * 从前端入参中解封并提取有效的豆包 Cookie。
+     * 从前端入参中解封并提取有效的平台 Cookie 与可选 User-Agent。
      * 优先通过启动信封解密，若参数中已含明文 Cookie（如内部直接调用）则直接复用。
      */
-    private String resolveCookie(JSONObject params) {
+    private static final class AccountContext {
+        final String cookie;
+        final String userAgent;
+        AccountContext(String cookie, String userAgent) {
+            this.cookie = cookie;
+            this.userAgent = userAgent;
+        }
+    }
+
+    private boolean matchesPlatformDomain(String rawDomain, boolean isChatGPT) {
+        if (TextUtils.isEmpty(rawDomain)) return false;
+        String d = rawDomain.toLowerCase();
+        if (isChatGPT) {
+            String normalized = d.startsWith(".") ? d.substring(1) : d;
+            return "chatgpt.com".equals(normalized)
+                    || "www.chatgpt.com".equals(normalized)
+                    || "chat.openai.com".equals(normalized);
+        }
+        return d.contains("doubao.com");
+    }
+
+    private AccountContext resolveAccountContext(JSONObject params, boolean isChatGPT) {
         if (params == null) return null;
+        String explicitUserAgent = params.optString("userAgent", "");
 
         // 1. 若 params 中已有明文 cookie，直接使用
         String explicitCookie = params.optString("cookie", null);
         if (!TextUtils.isEmpty(explicitCookie)) {
-            return explicitCookie;
+            return new AccountContext(explicitCookie, explicitUserAgent);
         }
 
         // 2. 若带有加密信封与 requestId，通过 CryptoEngine 解封出 profile
@@ -70,6 +92,14 @@ public class DoubaoPlugin implements IBridgePlugin {
             try {
                 JSONObject profile = CryptoEngine.getInstance().decryptLaunchEnvelope(requestId, envelope);
                 if (profile != null) {
+                    if (TextUtils.isEmpty(explicitUserAgent)) {
+                        JSONObject fp = profile.optJSONObject("fingerprint");
+                        JSONObject browser = fp != null ? fp.optJSONObject("browser") : null;
+                        if (browser != null) {
+                            explicitUserAgent = browser.optString("userAgent", "");
+                        }
+                    }
+
                     JSONArray cookies = null;
                     JSONObject session = profile.optJSONObject("session");
                     if (session != null) {
@@ -87,13 +117,12 @@ public class DoubaoPlugin implements IBridgePlugin {
                             if (c == null) continue;
                             String name = c.optString("name", "");
                             String value = c.optString("value", "");
-                            String domain = c.optString("domain", "").toLowerCase();
+                            String domain = c.optString("domain", "");
                             long exp = c.optLong("expirationDate", 0);
                             if (exp > 0 && exp <= nowSec) continue; // 已过期
                             if (TextUtils.isEmpty(name) || TextUtils.isEmpty(value)) continue;
 
-                            // 匹配豆包域名
-                            if (domain.contains("doubao.com")) {
+                            if (matchesPlatformDomain(domain, isChatGPT)) {
                                 if (cookieBuilder.length() > 0) {
                                     cookieBuilder.append("; ");
                                 }
@@ -102,21 +131,24 @@ public class DoubaoPlugin implements IBridgePlugin {
                         }
                         String extracted = cookieBuilder.toString();
                         if (!TextUtils.isEmpty(extracted)) {
-                            return extracted;
+                            return new AccountContext(extracted, explicitUserAgent);
                         }
                     }
                 }
             } catch (Exception ex) {
-                Log.w(TAG, "解密启动信封提取豆包 Cookie 失败: " + ex.getMessage());
+                Log.w(TAG, "解密启动信封提取 Cookie 失败: " + ex.getMessage());
             }
         }
 
-        // 3. 兜底策略：尝试从系统 CookieManager 读取已登录的豆包 Cookie
+        // 3. 兜底策略：尝试从系统 CookieManager 读取已登录 Cookie
         try {
             android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
-            String webCookie = cm.getCookie("https://www.doubao.com");
-            if (!TextUtils.isEmpty(webCookie) && webCookie.contains("sessionid")) {
-                return webCookie;
+            String webCookie = cm.getCookie(isChatGPT ? "https://chatgpt.com" : "https://www.doubao.com");
+            boolean hasAuth = isChatGPT
+                    ? (!TextUtils.isEmpty(webCookie) && webCookie.contains("next-auth.session-token"))
+                    : (!TextUtils.isEmpty(webCookie) && webCookie.contains("sessionid"));
+            if (hasAuth) {
+                return new AccountContext(webCookie, explicitUserAgent);
             }
         } catch (Exception ignored) {}
 
@@ -133,6 +165,9 @@ public class DoubaoPlugin implements IBridgePlugin {
             case "generate":
             case "read-article":
             case "delete-conversation":
+            case "generate-chatgpt-image":
+            case "delete-chatgpt-conversation":
+                boolean isChatGPT = "generate-chatgpt-image".equals(action) || "delete-chatgpt-conversation".equals(action);
                 JSONObject input = new JSONObject();
                 if (params != null) {
                     // 复制原有入参（kind, prompt, stream, artifactId, conversationId 等）
@@ -145,13 +180,18 @@ public class DoubaoPlugin implements IBridgePlugin {
                     }
                 }
 
-                // 提取并装配真实 Cookie
-                String cookie = resolveCookie(params);
-                if (TextUtils.isEmpty(cookie)) {
-                    callback.error(401, "豆包登录状态为空或已失效，请重新授权账号后重试。");
+                // 提取并装配真实 Cookie 与可选 User-Agent
+                AccountContext ctx = resolveAccountContext(params, isChatGPT);
+                if (ctx == null || TextUtils.isEmpty(ctx.cookie)) {
+                    callback.error(401, isChatGPT
+                            ? "ChatGPT 登录状态为空或已失效，请重新登录并保存账号状态。"
+                            : "豆包登录状态为空或已失效，请重新授权账号后重试。");
                     return;
                 }
-                input.put("cookie", cookie);
+                input.put("cookie", ctx.cookie);
+                if (!TextUtils.isEmpty(ctx.userAgent)) {
+                    input.put("userAgent", ctx.userAgent);
+                }
 
                 JSONObject rpc = new JSONObject().put("action", action).put("input", input);
                 // AI 创作与长文生成需要充裕时间，设置 10 分钟 (600,000ms) 超时与平台接口对齐

@@ -88,11 +88,16 @@ export interface DesktopBridge {
     onMediaPublishEvent(input: {
         listener: (data: any) => void;
     }): () => void;
-    /** 豆包 AI 创作：平台协议在受控能力包内执行，本桥接仅传参与回传事件。 */
+    /** 豆包 / ChatGPT AI 创作：平台协议在受控能力包内执行，本桥接仅传参与回传事件。 */
     generateDoubao(input: any): Promise<DesktopBridgeResult>;
     readDoubaoArticle(input: any): Promise<DesktopBridgeResult>;
     deleteDoubaoConversation(input: any): Promise<DesktopBridgeResult>;
-    onDoubaoEvent(input: {
+    onDoubaoEvent(input: ((data: any) => void) | {
+        listener: (data: any) => void;
+    }): () => void;
+    generateChatGPTImage(input: any): Promise<DesktopBridgeResult>;
+    deleteChatGPTConversation(input: any): Promise<DesktopBridgeResult>;
+    onChatGPTImageEvent(input: ((data: any) => void) | {
         listener: (data: any) => void;
     }): () => void;
     tasks: {

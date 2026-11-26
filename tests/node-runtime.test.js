@@ -63,7 +63,61 @@ async function testNodeRuntime() {
   const rnBridge = require(rnBridgePath);
   assert.strictEqual(rnBridge, nodeBridge, 'rn-bridge 必须完全指向 node-bridge');
 
-  console.log('    ✔ Node.js 独立运行时 SDK 模块契约与 node-bridge 编解码 100% 通过');
+  // 7. 验证移动端 MediaPublishHost 与 desktopBridge 已接入 ChatGPT 纯 Node 生图与会话清理
+  const os = require('os');
+  const crypto = require('crypto');
+  const { createDesktopBridge } = require(sdkPath);
+  const bridge = createDesktopBridge();
+  assert.strictEqual(typeof bridge.generateChatGPTImage, 'function', 'desktopBridge.generateChatGPTImage 必须存在');
+  assert.strictEqual(typeof bridge.deleteChatGPTConversation, 'function', 'desktopBridge.deleteChatGPTConversation 必须存在');
+  assert.strictEqual(typeof bridge.onChatGPTImageEvent, 'function', 'desktopBridge.onChatGPTImageEvent 必须存在');
+  assert.ok(bridge.capabilities.includes('chatgpt-ai-create-v1'), 'capabilities 必须声明 chatgpt-ai-create-v1');
+
+  const { MediaPublishHost } = require('../app/src/main/assets/nodejs-project/media-publish-host');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mobile-chatgpt-host-'));
+  try {
+    const host = new MediaPublishHost({ directory: tmpDir, homeUrl: 'https://workspace.example/', onEvent: () => {} });
+    const emitted = [];
+    const convId = '11111111-2222-3333-4444-555555555555';
+    host.ready = Promise.resolve();
+    host.ai = {
+      chatgptImage: async function* (input) {
+        assert.strictEqual(input.userAgent, 'MobileTestUA/1.0');
+        yield { type: 'progress', message: '正在向 ChatGPT 提交图片生成请求…' };
+        const img = { id: 'file_m1', mimeType: 'image/png', width: 1024, height: 1024, base64: 'iVBORw0KGgo=' };
+        yield { type: 'image', image: img };
+        yield { type: 'complete', result: { platform: 'chatgpt', kind: 'image', conversation: { id: convId }, images: [img] } };
+      },
+      deleteChatGPTConversation: async (input) => ({ platform: 'chatgpt', conversationId: input.conversationId, deleted: true })
+    };
+
+    const genRes = await host.invokeAi('generate-chatgpt-image', {
+      kind: 'image',
+      cookie: 'oai-did=test; __Secure-next-auth.session-token=tok',
+      prompt: '画一只橘猫',
+      userAgent: 'MobileTestUA/1.0',
+      stream: true
+    }, ev => emitted.push(ev));
+    assert.strictEqual(genRes.ok, true);
+    assert.strictEqual(genRes.data.platform, 'chatgpt');
+    assert.strictEqual(genRes.data.images[0].id, 'chatgpt-file_m1');
+    assert.strictEqual(genRes.data.images[0].url, 'data:image/png;base64,iVBORw0KGgo=');
+    assert.strictEqual(genRes.data.conversation.id, convId);
+    assert.ok(emitted.some(e => e.type === 'image' && e.image.url === 'data:image/png;base64,iVBORw0KGgo='));
+
+    const delRes = await host.invokeAi('delete-chatgpt-conversation', {
+      cookie: 'oai-did=test',
+      conversationId: convId,
+      userAgent: 'MobileTestUA/1.0'
+    });
+    assert.deepStrictEqual(delRes, { ok: true, data: { platform: 'chatgpt', conversationId: convId, deleted: true } });
+  } finally {
+    const recycle = path.join(os.tmpdir(), '媒体测试回收站');
+    fs.mkdirSync(recycle, { recursive: true });
+    fs.renameSync(tmpDir, path.join(recycle, path.basename(tmpDir) + '-' + crypto.randomUUID().slice(0, 8)));
+  }
+
+  console.log('    ✔ Node.js 独立运行时 SDK 模块契约、node-bridge 编解码与 ChatGPT 纯 Node 桥接 100% 通过');
 }
 
 module.exports = { testNodeRuntime };

@@ -34,6 +34,7 @@ public class JsBridgeEngine {
     private static final String MEDIA_PUBLISH_CHANNEL = "NativeMediaPublish";
     private static final String MEDIA_PUBLISH_EVENT = "media-publish:event";
     private static final String AI_CREATE_EVENT = "ai-create:event";
+    private static final String AI_CREATE_CHATGPT_EVENT = "ai-create:chatgpt-event";
 
     private final WeakReference<WebView> webViewRef;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -43,12 +44,15 @@ public class JsBridgeEngine {
     private NodeRuntimeManager.NodeEventListener mediaPublishListener;
     private JavaScriptReplyProxy mediaPublishPage;
     private NodeRuntimeManager.NodeEventListener aiCreateListener;
+    private NodeRuntimeManager.NodeEventListener aiCreateChatGPTListener;
 
     public JsBridgeEngine(WebView webView) {
         this.webViewRef = new WeakReference<>(webView);
-        // 豆包创作事件走通用 RPC 事件通道（非 WebMessageListener），只需把 Node 事件转发给网页。
+        // 豆包与 ChatGPT 创作事件走通用 RPC 事件通道（非 WebMessageListener），只需把 Node 事件转发给网页。
         this.aiCreateListener = (event, payload) -> sendEvent(event, payload);
+        this.aiCreateChatGPTListener = (event, payload) -> sendEvent(event, payload);
         NodeRuntimeManager.getInstance().registerEventListener(AI_CREATE_EVENT, this.aiCreateListener);
+        NodeRuntimeManager.getInstance().registerEventListener(AI_CREATE_CHATGPT_EVENT, this.aiCreateChatGPTListener);
     }
 
     public void registerPlugin(IBridgePlugin plugin) {
@@ -296,6 +300,10 @@ public class JsBridgeEngine {
         if (aiCreateListener != null) {
             NodeRuntimeManager.getInstance().unregisterEventListener(AI_CREATE_EVENT, aiCreateListener);
             aiCreateListener = null;
+        }
+        if (aiCreateChatGPTListener != null) {
+            NodeRuntimeManager.getInstance().unregisterEventListener(AI_CREATE_CHATGPT_EVENT, aiCreateChatGPTListener);
+            aiCreateChatGPTListener = null;
         }
         if (mediaPublishListener != null) {
             NodeRuntimeManager.getInstance().unregisterEventListener(MEDIA_PUBLISH_EVENT, mediaPublishListener);
@@ -689,8 +697,20 @@ public class JsBridgeEngine {
                 "            return invoke('aiCreate', 'delete-conversation', input || {}, 60000);\n" +
                 "        },\n" +
                 "        onDoubaoEvent: function(input) {\n" +
-                "            if (!input || typeof input.listener !== 'function') return function() {};\n" +
-                "            return desktopBridge.events.on('ai-create:event', input.listener);\n" +
+                "            var fn = typeof input === 'function' ? input : (input && input.listener);\n" +
+                "            if (typeof fn !== 'function') return function() {};\n" +
+                "            return desktopBridge.events.on('ai-create:event', fn);\n" +
+                "        },\n" +
+                "        generateChatGPTImage: function(input) {\n" +
+                "            return invoke('aiCreate', 'generate-chatgpt-image', input || {}, 600000);\n" +
+                "        },\n" +
+                "        deleteChatGPTConversation: function(input) {\n" +
+                "            return invoke('aiCreate', 'delete-chatgpt-conversation', input || {}, 60000);\n" +
+                "        },\n" +
+                "        onChatGPTImageEvent: function(input) {\n" +
+                "            var fn = typeof input === 'function' ? input : (input && input.listener);\n" +
+                "            if (typeof fn !== 'function') return function() {};\n" +
+                "            return desktopBridge.events.on('ai-create:chatgpt-event', fn);\n" +
                 "        },\n" +
                 "\n" +
                 "        tasks: {\n" +

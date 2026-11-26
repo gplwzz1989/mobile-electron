@@ -184,7 +184,8 @@ bridge.rpc.handle('internal.mediaPublish', ({ action, input }) => mediaPublishHo
 
 // AI 创作由同一个能力包承载；流式事件经独立通道回推网页，避免与发布事件混淆。
 bridge.rpc.handle('internal.aiCreate', ({ action, input }) => mediaPublishHost?.invokeAi(action, input, event => {
-  bridge.channel.post('ai-create:event', event);
+  const channel = action === 'generate-chatgpt-image' ? 'ai-create:chatgpt-event' : 'ai-create:event';
+  bridge.channel.post(channel, event);
 }) ?? { ok: false, code: 'CAPABILITY_UNAVAILABLE', error: 'AI 创作能力尚未就绪，请重启客户端。' });
 
 // 6. 向原生层广播就绪状态

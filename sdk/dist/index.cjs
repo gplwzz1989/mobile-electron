@@ -2695,7 +2695,8 @@ function createDesktopBridge(client) {
     "biometrics",
     "floating-window",
     "platform-runtime-v3",
-    "doubao-ai-create-v1"
+    "doubao-ai-create-v1",
+    "chatgpt-ai-create-v1"
   ];
   const platformObj = {
     name: platformName,
@@ -2805,9 +2806,18 @@ function createDesktopBridge(client) {
     readDoubaoArticle: (input) => safeInvoke("aiCreate", "read-article", input || {}, 18e4),
     deleteDoubaoConversation: (input) => safeInvoke("aiCreate", "delete-conversation", input || {}, 6e4),
     onDoubaoEvent: (input) => {
-      if (!input || typeof input.listener !== "function") return () => {
+      const fn = typeof input === "function" ? input : input?.listener;
+      if (typeof fn !== "function") return () => {
       };
-      return cli.on("ai-create:event", input.listener);
+      return cli.on("ai-create:event", fn);
+    },
+    generateChatGPTImage: (input) => safeInvoke("aiCreate", "generate-chatgpt-image", input || {}, 6e5),
+    deleteChatGPTConversation: (input) => safeInvoke("aiCreate", "delete-chatgpt-conversation", input || {}, 6e4),
+    onChatGPTImageEvent: (input) => {
+      const fn = typeof input === "function" ? input : input?.listener;
+      if (typeof fn !== "function") return () => {
+      };
+      return cli.on("ai-create:chatgpt-event", fn);
     },
     tasks: {
       execute: (req = {}) => safeInvoke("tasks", "execute", req),
