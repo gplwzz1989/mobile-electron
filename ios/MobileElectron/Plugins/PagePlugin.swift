@@ -32,14 +32,18 @@ public class PagePlugin: IBridgePlugin {
             let profile = params["profile"] as? String ?? params["partition"] as? String ?? "default"
             let initialUrl = params["url"] as? String
             let preset = params["preset"] as? String ?? params["hardwarePreset"] as? String ?? "flagship"
+            let background = TabsPlugin.parseBackgroundFlag(params)
+            let autoCloseSeconds = TabsPlugin.parseAutoCloseSeconds(params, background: background)
             let hwConfig = HardwareConfig.fromPreset(preset)
 
             let page = webViewPool.createHeadlessPage(customUA: ua, profileName: profile, hardwareConfig: hwConfig, initialUrl: initialUrl)
+            webViewPool.configureAutoClose(page: page, background: background, autoCloseSeconds: autoCloseSeconds)
 
             completion(200, [
                 "pageId": page.pageId,
                 "profile": page.profileName,
                 "url": initialUrl ?? "",
+                "background": background,
                 "multiProfileSupported": webViewPool.isMultiProfileSupported(),
                 "hardware": page.hardwareConfig.toDictionary()
             ], "success")

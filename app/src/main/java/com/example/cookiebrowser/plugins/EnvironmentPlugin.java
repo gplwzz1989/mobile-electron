@@ -113,6 +113,8 @@ public class EnvironmentPlugin implements IBridgePlugin {
                     }
 
                     String customUA = profile.optString("userAgent", null);
+                    boolean background = TabsPlugin.parseBackgroundFlag(params);
+                    double autoCloseSeconds = TabsPlugin.parseAutoCloseSeconds(params, background);
 
                     // 3. 在主线程创建独立 Profile WebView 实例
                     mainHandler.post(() -> {
@@ -136,6 +138,7 @@ public class EnvironmentPlugin implements IBridgePlugin {
                             }
 
                             WebViewPool.ManagedPage page = webViewPool.createHeadlessPage(customUA, profileName, hwConfig, targetUrl);
+                            webViewPool.configureAutoClose(page, background, autoCloseSeconds);
                             page.platform = targetPlatform;
                             page.accountName = profile.optString("accountName", profile.optString("username", envelope.optString("accountName", "")));
                             page.customName = profile.optString("name", envelope.optString("name", ""));
@@ -182,21 +185,27 @@ public class EnvironmentPlugin implements IBridgePlugin {
                                 CookieHelper.markSessionVersion(ctx, profileName, sessionVersion);
                             }
 
-                            // 5. 自动切到前台展示该环境页面
-                            if (act != null) {
-                                act.openSubTab(page.pageId);
-                            } else {
-                                webViewPool.switchToForeground(page.pageId);
+                            // 5. 非后台模式自动切到前台展示该环境页面
+                            if (!background) {
+                                if (act != null) {
+                                    act.openSubTab(page.pageId);
+                                } else {
+                                    webViewPool.switchToForeground(page.pageId);
+                                }
+                            } else if (act != null) {
+                                act.notifyTabsChanged();
                             }
 
                             JSONObject res = new JSONObject();
                             res.put("ok", true);
                             res.put("tabId", page.pageId);
                             res.put("environmentId", resourceId);
+                            res.put("background", background);
 
                             JSONObject data = new JSONObject();
                             data.put("tabId", page.pageId);
                             data.put("environmentId", resourceId);
+                            data.put("background", background);
                             res.put("data", data);
 
                             callback.success(res);

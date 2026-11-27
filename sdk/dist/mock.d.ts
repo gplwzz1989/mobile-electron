@@ -11,6 +11,10 @@ export declare class MockEngine {
     private static memoryStorage;
     private static memorySecureStorage;
     private static mockFloatingWindows;
+    private static mockTabs;
+    private static mockAutoCloseTimers;
     private static mockClipboardText;
+    private static parseAutoCloseMs;
+    private static scheduleMockAutoClose;
     static mockInvoke<T = any>(module: string, action: string, params?: Record<string, any>): Promise<T>;
 }

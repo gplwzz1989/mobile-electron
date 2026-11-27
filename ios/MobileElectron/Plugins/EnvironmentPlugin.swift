@@ -78,6 +78,8 @@ public class EnvironmentPlugin: IBridgePlugin {
 
             let resourceId = (env["resourceId"] as? String) ?? "env_\(Int64(Date().timeIntervalSince1970 * 1000))"
             let targetUrl = "about:blank"
+            let background = TabsPlugin.parseBackgroundFlag(params)
+            let autoCloseSeconds = TabsPlugin.parseAutoCloseSeconds(params, background: background)
 
             DispatchQueue.main.async {
                 let page = WebViewPool.shared.createHeadlessPage(
@@ -86,13 +88,16 @@ public class EnvironmentPlugin: IBridgePlugin {
                     hardwareConfig: HardwareConfig(),
                     initialUrl: targetUrl
                 )
+                WebViewPool.shared.configureAutoClose(page: page, background: background, autoCloseSeconds: autoCloseSeconds)
                 let resData: [String: Any] = [
                     "ok": true,
                     "tabId": page.pageId,
                     "environmentId": resourceId,
+                    "background": background,
                     "data": [
                         "tabId": page.pageId,
-                        "environmentId": resourceId
+                        "environmentId": resourceId,
+                        "background": background
                     ]
                 ]
                 completion(200, resData, "SUCCESS")

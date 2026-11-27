@@ -11,7 +11,29 @@ import WebKit
 public class TabsPlugin: IBridgePlugin {
     public let moduleName = "tabs"
 
-    public init() {}
+    public init() {
+        WebViewPool.shared.onPageAutoClosed = { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.broadcastTabsChanged()
+            }
+        }
+    }
+
+    public static func parseBackgroundFlag(_ params: [String: Any]) -> Bool {
+        if let val = params["background"] as? Bool { return val }
+        if let val = params["backgroud"] as? Bool { return val }
+        return false
+    }
+
+    public static func parseAutoCloseSeconds(_ params: [String: Any], background: Bool) -> Double {
+        guard background else { return 0 }
+        let raw = params["autoclose_time"] ?? params["auto_closetime"]
+        if let num = raw as? Double, num.isFinite, num > 0 { return num }
+        if let num = raw as? Int, num > 0 { return Double(num) }
+        if let num = raw as? NSNumber, num.doubleValue.isFinite, num.doubleValue > 0 { return num.doubleValue }
+        if let str = raw as? String, let num = Double(str), num.isFinite, num > 0 { return num }
+        return 0
+    }
 
     public func getRequiredTier(action: String) -> Int {
         return DomainWhitelistManager.TIER_2_CORE
@@ -98,7 +120,9 @@ public class TabsPlugin: IBridgePlugin {
         case "create":
             let url = (params["url"] as? String) ?? ""
             let profile = (params["profile"] as? String) ?? (params["partition"] as? String) ?? "default"
-            let isHeadless = (params["isHeadless"] as? Bool) ?? false
+            let background = Self.parseBackgroundFlag(params)
+            let autoCloseSeconds = Self.parseAutoCloseSeconds(params, background: background)
+            let isHeadless = background || ((params["isHeadless"] as? Bool) ?? false)
 
             DispatchQueue.main.async {
                 let page = WebViewPool.shared.createHeadlessPage(
@@ -107,6 +131,7 @@ public class TabsPlugin: IBridgePlugin {
                     hardwareConfig: HardwareConfig(),
                     initialUrl: url
                 )
+                WebViewPool.shared.configureAutoClose(page: page, background: background, autoCloseSeconds: autoCloseSeconds)
                 if !isHeadless {
                     _ = WebViewPool.shared.switchToForeground(pageId: page.pageId)
                 }
@@ -119,7 +144,8 @@ public class TabsPlugin: IBridgePlugin {
                     "id": page.pageId,
                     "profileId": page.profileName,
                     "url": url,
-                    "isHeadless": isHeadless
+                    "isHeadless": isHeadless,
+                    "background": background
                 ]
                 completion(200, res, "标签创建成功")
             }
@@ -191,6 +217,7 @@ public class TabsPlugin: IBridgePlugin {
                 "url": page.webView.url?.absoluteString ?? "",
                 "active": (page.pageId == activeId && !page.isHeadless),
                 "isHeadless": page.isHeadless,
+                "background": page.isBackgroundHidden,
                 "isFloating": false,
                 "profileId": page.profileName,
                 "createdAt": Int64(page.createdAt.timeIntervalSince1970 * 1000)

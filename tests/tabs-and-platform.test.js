@@ -70,6 +70,45 @@ async function testTabsAndPlatform() {
   assert.strictEqual(closeRes.ok, true, 'tabs.close 必须返回 ok: true');
   assert.strictEqual(tabsChangedEventReceived, true, '关闭标签应触发 tabs:changed 事件通知');
 
+  // 测试 background=true 与 autoclose_time(秒)
+  console.log('    • 校验 background=true 隐藏创建与 autoclose_time 倒计时自动销毁...');
+  let latestChanged = null;
+  const unsubBg = bridge.onTabsChanged((data) => {
+    latestChanged = data;
+  });
+  const bgCreateRes = await bridge.tabs.create({
+    url: 'https://example.com/bg-mobile',
+    profile: 'profile_bg_test',
+    background: true,
+    autoclose_time: 0.15
+  });
+  assert.strictEqual(bgCreateRes.ok, true, 'background tabs.create 必须返回 ok: true');
+  assert.strictEqual(bgCreateRes.background, true, '必须返回 background: true');
+  assert.ok(bgCreateRes.tabId, '必须保留 tabId 给接口使用');
+  assert.strictEqual(latestChanged?.activeId, 'main', 'background=true 时 activeId 不得切换到后台标签');
+
+  const listWhileBg = await bridge.tabs.list();
+  const bgItem = listWhileBg.tabs.find(t => t.id === bgCreateRes.tabId);
+  assert.ok(bgItem, '接口 tabs.list 应保留后台 tabId');
+  assert.strictEqual(bgItem.background, true, 'tabs.list 中的项应标记 background: true');
+  assert.strictEqual(bgItem.active, false, '后台标签 active 必须为 false');
+
+  await new Promise(resolve => setTimeout(resolve, 260));
+  const listAfterAutoClose = await bridge.tabs.list();
+  assert.ok(!listAfterAutoClose.tabs.some(t => t.id === bgCreateRes.tabId), 'autoclose_time 到期后应自动销毁后台标签');
+
+  // background=false 时 autoclose_time 不得生效
+  const fgNoAutoClose = await bridge.tabs.create({
+    url: 'https://example.com/fg-mobile',
+    background: false,
+    autoclose_time: 0.05
+  });
+  await new Promise(resolve => setTimeout(resolve, 120));
+  const listAfterFgWait = await bridge.tabs.list();
+  assert.ok(listAfterFgWait.tabs.some(t => t.id === fgNoAutoClose.tabId), 'background=false 时 autoclose_time 不得生效');
+  await bridge.tabs.close(fgNoAutoClose.tabId);
+  unsubBg();
+
   // 测试返回主仪表盘
   const dashRes = await bridge.tabs.dashboard();
   assert.strictEqual(dashRes.ok, true, 'tabs.dashboard 必须返回 ok: true');

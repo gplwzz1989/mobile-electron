@@ -73,6 +73,10 @@ export interface PageOptions {
     /** 自定义初始访问地址 (如 https://creator.douyin.com)，传入则在创建后立即后台加载 */
     url?: string;
     headless?: boolean;
+    /** 是否在后台静默创建且不在标签栏展示，仅保留 tabId / pageId 给接口调用 */
+    background?: boolean;
+    /** 当 background 为 true 时生效：页面加载完成后的自动关闭销毁倒计时（单位：秒） */
+    autoclose_time?: number;
     userAgent?: string;
     timeout?: number;
     /**

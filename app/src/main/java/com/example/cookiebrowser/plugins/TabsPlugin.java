@@ -34,6 +34,23 @@ public class TabsPlugin implements IBridgePlugin {
         this.webViewPool = webViewPool;
         this.mainActivity = mainActivity;
         this.jsBridgeEngine = jsBridgeEngine;
+        if (this.webViewPool != null) {
+            this.webViewPool.setOnPageAutoClosedListener(pageId -> mainHandler.post(this::broadcastTabsChanged));
+        }
+    }
+
+    public static boolean parseBackgroundFlag(JSONObject params) {
+        if (params == null) return false;
+        return params.optBoolean("background", params.optBoolean("backgroud", false));
+    }
+
+    public static double parseAutoCloseSeconds(JSONObject params, boolean background) {
+        if (!background || params == null) return 0d;
+        double sec = params.optDouble("autoclose_time", Double.NaN);
+        if (Double.isNaN(sec)) {
+            sec = params.optDouble("auto_closetime", 0d);
+        }
+        return (!Double.isNaN(sec) && !Double.isInfinite(sec) && sec > 0d) ? sec : 0d;
     }
 
     @Override
@@ -169,7 +186,9 @@ public class TabsPlugin implements IBridgePlugin {
             case "create": {
                 String url = params.optString("url", "");
                 String profile = params.optString("profile", params.optString("partition", "default"));
-                boolean isHeadless = params.optBoolean("isHeadless", false);
+                boolean background = parseBackgroundFlag(params);
+                double autoCloseSeconds = parseAutoCloseSeconds(params, background);
+                boolean isHeadless = background || params.optBoolean("isHeadless", false);
                 String mode = params.optString("mode", "normal");
                 String preset = params.optString("preset", "");
                 JSONObject hwJson = params.optJSONObject("hardware");
@@ -177,7 +196,7 @@ public class TabsPlugin implements IBridgePlugin {
 
                 mainHandler.post(() -> {
                     try {
-                        if ("floating".equalsIgnoreCase(mode) && mainActivity != null) {
+                        if (!background && "floating".equalsIgnoreCase(mode) && mainActivity != null) {
                             FloatingWindowManager.getInstance().createFloatingWindow(
                                     mainActivity,
                                     params,
@@ -214,6 +233,7 @@ public class TabsPlugin implements IBridgePlugin {
                         newPage.accountName = params.optString("accountName", "");
                         newPage.customName = params.optString("name", params.optString("title", ""));
                         newPage.title = WebViewPool.formatTabTitle(newPage.platform, newPage.accountName, newPage.customName, "新标签页");
+                        webViewPool.configureAutoClose(newPage, background, autoCloseSeconds);
                         if (!isHeadless) {
                             if (mainActivity != null) {
                                 mainActivity.openSubTab(newPage.pageId);
@@ -235,6 +255,7 @@ public class TabsPlugin implements IBridgePlugin {
                         res.put("profileId", newPage.profileName);
                         res.put("url", url);
                         res.put("isHeadless", isHeadless);
+                        res.put("background", background);
                         callback.success(res);
                     } catch (Exception e) {
                         callback.error(500, "创建新标签页失败: " + e.getMessage());
@@ -492,6 +513,7 @@ public class TabsPlugin implements IBridgePlugin {
                 tab.put("url", (page.webView != null && page.webView.getUrl() != null) ? page.webView.getUrl() : "");
                 tab.put("active", page.pageId.equals(activeForegroundId) && !page.isHeadless);
                 tab.put("isHeadless", page.isHeadless);
+                tab.put("background", page.isBackgroundHidden);
                 tab.put("isFloating", false);
                 tab.put("profileId", page.profileName);
                 tab.put("createdAt", page.createdAt);

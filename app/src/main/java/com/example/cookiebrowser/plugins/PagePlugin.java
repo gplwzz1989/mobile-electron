@@ -59,16 +59,20 @@ public class PagePlugin implements IBridgePlugin {
                 String profile = params.optString("profile", params.optString("partition", "default"));
                 String preset = params.optString("preset", params.optString("hardwarePreset", ""));
                 String initialUrl = params.optString("url", "");
+                boolean background = TabsPlugin.parseBackgroundFlag(params);
+                double autoCloseSeconds = TabsPlugin.parseAutoCloseSeconds(params, background);
                 JSONObject hwJson = params.optJSONObject("hardware");
                 HardwareConfig hwConfig = HardwareConfig.fromPresetOrParams(preset, hwJson);
 
                 mainHandler.post(() -> {
                     try {
                         WebViewPool.ManagedPage page = webViewPool.createHeadlessPage(ua, profile, hwConfig, initialUrl);
+                        webViewPool.configureAutoClose(page, background, autoCloseSeconds);
                         JSONObject res = new JSONObject();
                         res.put("pageId", page.pageId);
                         res.put("profile", page.profileName);
                         res.put("url", initialUrl);
+                        res.put("background", background);
                         res.put("multiProfileSupported", WebViewPool.isMultiProfileSupported());
                         res.put("hardware", page.hardwareConfig != null ? page.hardwareConfig.toJson() : new JSONObject());
                         callback.success(res);

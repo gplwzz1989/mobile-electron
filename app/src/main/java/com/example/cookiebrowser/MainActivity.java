@@ -781,7 +781,7 @@ public class MainActivity extends AppCompatActivity {
             List<WebViewPool.ManagedPage> all = webViewPool.getAllPages();
             List<WebViewPool.ManagedPage> subPages = new ArrayList<>();
             for (WebViewPool.ManagedPage p : all) {
-                if (!"main".equals(p.pageId)) {
+                if (!"main".equals(p.pageId) && !p.isBackgroundHidden) {
                     subPages.add(p);
                 }
             }
@@ -1186,7 +1186,7 @@ public class MainActivity extends AppCompatActivity {
 
             List<WebViewPool.ManagedPage> remaining = new ArrayList<>();
             for (WebViewPool.ManagedPage p : webViewPool.getAllPages()) {
-                if (!"main".equals(p.pageId)) remaining.add(p);
+                if (!"main".equals(p.pageId) && !p.isBackgroundHidden) remaining.add(p);
             }
 
             if (remaining.isEmpty()) {
@@ -1257,7 +1257,7 @@ public class MainActivity extends AppCompatActivity {
     public int getSubTabCount() {
         int count = 0;
         for (WebViewPool.ManagedPage p : webViewPool.getAllPages()) {
-            if (!"main".equals(p.pageId)) {
+            if (!"main".equals(p.pageId) && !p.isBackgroundHidden) {
                 count++;
             }
         }

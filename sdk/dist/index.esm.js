@@ -18,6 +18,29 @@ var _MockEngine = class _MockEngine {
       }
     }
   }
+  static parseAutoCloseMs(params = {}, background) {
+    if (!background) return 0;
+    const raw = params?.autoclose_time ?? params?.auto_closetime;
+    const sec = raw !== void 0 && raw !== null && raw !== "" ? Number(raw) : 0;
+    return Number.isFinite(sec) && sec > 0 ? Math.round(sec * 1e3) : 0;
+  }
+  static scheduleMockAutoClose(tabId, delayMs) {
+    if (!(delayMs > 0)) return;
+    const prev = _MockEngine.mockAutoCloseTimers.get(tabId);
+    if (prev) clearTimeout(prev);
+    const timer = setTimeout(() => {
+      _MockEngine.mockAutoCloseTimers.delete(tabId);
+      if (!_MockEngine.mockTabs.has(tabId)) return;
+      _MockEngine.mockTabs.delete(tabId);
+      _MockEngine.emitMockEvent("tabs:changed", {
+        tabs: Array.from(_MockEngine.mockTabs.values()),
+        activeId: "main",
+        timestamp: Date.now()
+      });
+    }, delayMs);
+    if (typeof timer?.unref === "function") timer.unref();
+    _MockEngine.mockAutoCloseTimers.set(tabId, timer);
+  }
   static mockInvoke(module, action, params = {}) {
     console.warn(`[MobileElectron Mock] (${module}.${action}) called outside of native container. Returning mock fallback.`, params);
     switch (`${module}.${action}`) {
@@ -68,16 +91,34 @@ var _MockEngine = class _MockEngine {
       case "environments.launch":
       case "environments.launchEncrypted":
       case "environment.launch":
-      case "environment.launchEncrypted":
+      case "environment.launchEncrypted": {
+        const newId = "tab_env_" + Date.now();
+        const background = Boolean(params?.background ?? params?.backgroud);
+        const autoCloseMs = _MockEngine.parseAutoCloseMs(params, background);
+        _MockEngine.mockTabs.set(newId, {
+          id: newId,
+          tabId: newId,
+          title: "\u73AF\u5883\u6807\u7B7E",
+          url: "about:blank",
+          active: !background,
+          isHeadless: background,
+          background,
+          isFloating: false,
+          profileId: `profile_${params?.envelope?.resourceId || params?.resourceId || "res_1"}`
+        });
+        _MockEngine.scheduleMockAutoClose(newId, autoCloseMs);
         return Promise.resolve({
           ok: true,
-          tabId: "tab_env_" + Date.now(),
+          tabId: newId,
           environmentId: params?.envelope?.resourceId || params?.resourceId || "res_1",
+          background,
           data: {
-            tabId: "tab_env_" + Date.now(),
-            environmentId: params?.envelope?.resourceId || params?.resourceId || "res_1"
+            tabId: newId,
+            environmentId: params?.envelope?.resourceId || params?.resourceId || "res_1",
+            background
           }
         });
+      }
       case "environments.list":
       case "environment.list":
         return Promise.resolve({
@@ -130,20 +171,20 @@ var _MockEngine = class _MockEngine {
         return Promise.resolve({ ok: true, success: true });
       // ================= 多标签 / 页面池 (Tabs) Mock =================
       case "tabs.list":
-      case "tab.list":
+      case "tab.list": {
+        const defaultTabs = [
+          { id: "main", tabId: "main", title: "\u4E3B\u63A7\u5236\u53F0", url: "https://app.local", active: true, isHeadless: false, background: false, isFloating: false, profileId: "default" },
+          { id: "tab_sub_1", tabId: "tab_sub_1", title: "\u6296\u97F3\u521B\u4F5C\u8005\u4E2D\u5FC3", url: "https://creator.douyin.com", active: false, isHeadless: false, background: false, isFloating: false, profileId: "profile_shop_1" }
+        ];
+        const allTabs = [...defaultTabs, ...Array.from(_MockEngine.mockTabs.values())];
         return Promise.resolve({
           ok: true,
           code: "SUCCESS",
-          tabs: [
-            { id: "main", tabId: "main", title: "\u4E3B\u63A7\u5236\u53F0", url: "https://app.local", active: true, isHeadless: false, isFloating: false, profileId: "default" },
-            { id: "tab_sub_1", tabId: "tab_sub_1", title: "\u6296\u97F3\u521B\u4F5C\u8005\u4E2D\u5FC3", url: "https://creator.douyin.com", active: false, isHeadless: false, isFloating: false, profileId: "profile_shop_1" }
-          ],
-          data: [
-            { id: "main", tabId: "main", title: "\u4E3B\u63A7\u5236\u53F0", url: "https://app.local", active: true, isHeadless: false, isFloating: false, profileId: "default" },
-            { id: "tab_sub_1", tabId: "tab_sub_1", title: "\u6296\u97F3\u521B\u4F5C\u8005\u4E2D\u5FC3", url: "https://creator.douyin.com", active: false, isHeadless: false, isFloating: false, profileId: "profile_shop_1" }
-          ],
+          tabs: allTabs,
+          data: allTabs,
           activeTabId: "main"
         });
+      }
       case "tabs.select":
       case "tabs.activate":
       case "tab.select":
@@ -178,8 +219,14 @@ var _MockEngine = class _MockEngine {
             error: "\u7981\u6B62\u5173\u95ED\u79FB\u52A8\u7AEF\u4E3B\u5BB9\u5668\u9875\u9762"
           });
         }
+        const pendingTimer = _MockEngine.mockAutoCloseTimers.get(targetId);
+        if (pendingTimer) {
+          clearTimeout(pendingTimer);
+          _MockEngine.mockAutoCloseTimers.delete(targetId);
+        }
+        _MockEngine.mockTabs.delete(targetId);
         _MockEngine.emitMockEvent("tabs:changed", {
-          tabs: [{ id: "main", tabId: "main", active: true }],
+          tabs: [{ id: "main", tabId: "main", active: true }, ...Array.from(_MockEngine.mockTabs.values())],
           activeId: "main",
           timestamp: Date.now()
         });
@@ -192,10 +239,26 @@ var _MockEngine = class _MockEngine {
       }
       case "tabs.create":
       case "tab.create": {
-        const newId = "tab_created_" + Date.now();
+        const newId = "tab_created_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+        const background = Boolean(params?.background ?? params?.backgroud);
+        const isHeadless = background || Boolean(params?.isHeadless);
+        const autoCloseMs = _MockEngine.parseAutoCloseMs(params, background);
+        const createdTab = {
+          id: newId,
+          tabId: newId,
+          title: params?.title || params?.name || "\u65B0\u6807\u7B7E\u9875",
+          url: params?.url || "",
+          active: !isHeadless,
+          isHeadless,
+          background,
+          isFloating: false,
+          profileId: params?.profile || params?.partition || "default"
+        };
+        _MockEngine.mockTabs.set(newId, createdTab);
+        _MockEngine.scheduleMockAutoClose(newId, autoCloseMs);
         _MockEngine.emitMockEvent("tabs:changed", {
-          tabs: [{ id: newId, tabId: newId, active: true, url: params?.url || "" }],
-          activeId: newId,
+          tabs: [...Array.from(_MockEngine.mockTabs.values())],
+          activeId: isHeadless ? "main" : newId,
           timestamp: Date.now()
         });
         return Promise.resolve({
@@ -204,7 +267,9 @@ var _MockEngine = class _MockEngine {
           tabId: newId,
           id: newId,
           url: params?.url || "",
-          data: { tabId: newId, id: newId }
+          isHeadless,
+          background,
+          data: { tabId: newId, id: newId, isHeadless, background }
         });
       }
       case "tabs.navigate":
@@ -689,14 +754,30 @@ var _MockEngine = class _MockEngine {
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ message: "Mock native response", params })
         });
-      case "page.create":
+      case "page.create": {
+        const pageId = "page_mock_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+        const background = Boolean(params?.background ?? params?.backgroud);
+        const autoCloseMs = _MockEngine.parseAutoCloseMs(params, background);
+        _MockEngine.mockTabs.set(pageId, {
+          id: pageId,
+          tabId: pageId,
+          url: params?.url || "",
+          active: false,
+          isHeadless: true,
+          background,
+          isFloating: false,
+          profileId: params?.profile || "default"
+        });
+        _MockEngine.scheduleMockAutoClose(pageId, autoCloseMs);
         return Promise.resolve({
-          pageId: "page_mock_" + Date.now(),
+          pageId,
           profile: params.profile || "default",
           url: params.url || "",
+          background,
           multiProfileSupported: false,
           hardware: params.hardware || {}
         });
+      }
       case "page.list":
         return Promise.resolve({
           pages: [
@@ -1031,6 +1112,8 @@ _MockEngine.eventHandlers = /* @__PURE__ */ new Set();
 _MockEngine.memoryStorage = /* @__PURE__ */ new Map();
 _MockEngine.memorySecureStorage = /* @__PURE__ */ new Map();
 _MockEngine.mockFloatingWindows = /* @__PURE__ */ new Map();
+_MockEngine.mockTabs = /* @__PURE__ */ new Map();
+_MockEngine.mockAutoCloseTimers = /* @__PURE__ */ new Map();
 _MockEngine.mockClipboardText = "";
 var MockEngine = _MockEngine;
 

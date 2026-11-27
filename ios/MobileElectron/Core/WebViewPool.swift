@@ -8,7 +8,7 @@
 import Foundation
 import WebKit
 
-public class WebViewPool: NSObject {
+public class WebViewPool: NSObject, WKNavigationDelegate {
     public static let shared = WebViewPool()
 
     public class ManagedPage {
@@ -16,6 +16,10 @@ public class WebViewPool: NSObject {
         public let webView: WKWebView
         public var isForeground: Bool
         public var isHeadless: Bool
+        public var isBackgroundHidden: Bool = false
+        public var autoCloseDelayMs: Int = 0
+        public var autoCloseStarted: Bool = false
+        public var autoCloseWorkItem: DispatchWorkItem? = nil
         public let profileName: String
         public let dataStore: WKWebsiteDataStore
         public var hardwareConfig: HardwareConfig
@@ -50,6 +54,7 @@ public class WebViewPool: NSObject {
     private weak var offscreenContainerView: UIView?
 
     public var onActivePageChanged: ((ManagedPage?) -> Void)?
+    public var onPageAutoClosed: ((String) -> Void)?
 
     private override init() {
         super.init()
@@ -128,6 +133,7 @@ public class WebViewPool: NSObject {
 
         let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 1, height: 1), configuration: config)
         webView.isHidden = true
+        webView.navigationDelegate = self
         if let ua = customUA, !ua.isEmpty {
             webView.customUserAgent = ua
         }
@@ -271,12 +277,68 @@ public class WebViewPool: NSObject {
         return Array(set)
     }
 
+    public func configureAutoClose(page: ManagedPage, background: Bool, autoCloseSeconds: Double) {
+        lock.lock()
+        page.isBackgroundHidden = background
+        if background {
+            page.isHeadless = true
+        }
+        if background && autoCloseSeconds > 0 && autoCloseSeconds.isFinite {
+            page.autoCloseDelayMs = Int((autoCloseSeconds * 1000.0).rounded())
+        } else {
+            page.autoCloseDelayMs = 0
+        }
+        lock.unlock()
+    }
+
+    private func scheduleAutoCloseIfNeeded(for webView: WKWebView) {
+        lock.lock()
+        let targetPage = pages.values.first(where: { $0.webView === webView })
+        guard let page = targetPage,
+              page.isBackgroundHidden,
+              page.autoCloseDelayMs > 0,
+              !page.autoCloseStarted else {
+            lock.unlock()
+            return
+        }
+        page.autoCloseStarted = true
+        let pageId = page.pageId
+        let delayMs = page.autoCloseDelayMs
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self = self, self.getPage(pageId: pageId) != nil else { return }
+            self.closePage(pageId: pageId)
+            self.onPageAutoClosed?(pageId)
+        }
+        page.autoCloseWorkItem = workItem
+        lock.unlock()
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delayMs), execute: workItem)
+    }
+
+    public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        scheduleAutoCloseIfNeeded(for: webView)
+    }
+
+    public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        let nsErr = error as NSError
+        if nsErr.code == NSURLErrorCancelled { return }
+        scheduleAutoCloseIfNeeded(for: webView)
+    }
+
+    public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        let nsErr = error as NSError
+        if nsErr.code == NSURLErrorCancelled { return }
+        scheduleAutoCloseIfNeeded(for: webView)
+    }
+
     public func closePage(pageId: String) {
         lock.lock()
         guard let page = pages.removeValue(forKey: pageId) else {
             lock.unlock()
             return
         }
+        page.autoCloseWorkItem?.cancel()
+        page.autoCloseWorkItem = nil
         lock.unlock()
 
         DispatchQueue.main.async {

@@ -60,6 +60,16 @@ public class WebViewPool {
         this.pagesListChangedListener = listener;
     }
 
+    public interface OnPageAutoClosedListener {
+        void onPageAutoClosed(String pageId);
+    }
+
+    private OnPageAutoClosedListener pageAutoClosedListener;
+
+    public void setOnPageAutoClosedListener(OnPageAutoClosedListener listener) {
+        this.pageAutoClosedListener = listener;
+    }
+
     public interface OnPlatformAuthDetectedListener {
         void onPlatformAuthDetected(ManagedPage page);
     }
@@ -103,6 +113,10 @@ public class WebViewPool {
         public final WebView webView;
         public boolean isHeadless;
         public boolean isForeground;
+        public boolean isBackgroundHidden = false;
+        public long autoCloseDelayMs = 0L;
+        public boolean autoCloseStarted = false;
+        public Runnable autoCloseRunnable = null;
         public final String profileName;
         public final HardwareConfig hardwareConfig;
         public final long createdAt;
@@ -428,6 +442,7 @@ public class WebViewPool {
                 ManagedPage p = pages.get(pageId);
                 if (p != null) {
                     p.url = url;
+                    scheduleAutoCloseIfNeeded(p);
                 }
                 if (pagesListChangedListener != null) {
                     pagesListChangedListener.onPagesListChanged();
@@ -761,6 +776,40 @@ public class WebViewPool {
     }
 
     /**
+     * 配置后台隐藏与页面加载完成后的自动关闭倒计时
+     */
+    public void configureAutoClose(ManagedPage page, boolean background, double autoCloseSeconds) {
+        if (page == null) return;
+        page.isBackgroundHidden = background;
+        if (background) {
+            page.isHeadless = true;
+        }
+        page.autoCloseDelayMs = (background && autoCloseSeconds > 0d && !Double.isNaN(autoCloseSeconds) && !Double.isInfinite(autoCloseSeconds))
+                ? Math.round(autoCloseSeconds * 1000.0d)
+                : 0L;
+    }
+
+    private void scheduleAutoCloseIfNeeded(ManagedPage page) {
+        if (page == null || !page.isBackgroundHidden || page.autoCloseDelayMs <= 0L || page.autoCloseStarted) {
+            return;
+        }
+        page.autoCloseStarted = true;
+        final String targetPageId = page.pageId;
+        Runnable task = () -> {
+            if (!pages.containsKey(targetPageId)) return;
+            destroyPage(targetPageId);
+            if (pagesListChangedListener != null) {
+                pagesListChangedListener.onPagesListChanged();
+            }
+            if (pageAutoClosedListener != null) {
+                pageAutoClosedListener.onPageAutoClosed(targetPageId);
+            }
+        };
+        page.autoCloseRunnable = task;
+        mainHandler.postDelayed(task, page.autoCloseDelayMs);
+    }
+
+    /**
      * 安全销毁指定页面实例，防止内存泄漏
      */
     public synchronized void destroyPage(String pageId) {
@@ -775,6 +824,10 @@ public class WebViewPool {
         }
 
         ManagedPage page = pages.remove(pageId);
+        if (page != null && page.autoCloseRunnable != null) {
+            mainHandler.removeCallbacks(page.autoCloseRunnable);
+            page.autoCloseRunnable = null;
+        }
         if (page != null && page.webView != null) {
             WebView wv = page.webView;
             try {
