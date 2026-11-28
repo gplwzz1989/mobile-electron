@@ -2838,8 +2838,15 @@ function createDesktopBridge(client) {
       };
       return cli.on("ai-create:event", fn);
     },
+    generateChatGPT: (input) => safeInvoke("aiCreate", "generate-chatgpt", input || {}, 6e5),
     generateChatGPTImage: (input) => safeInvoke("aiCreate", "generate-chatgpt-image", input || {}, 6e5),
     deleteChatGPTConversation: (input) => safeInvoke("aiCreate", "delete-chatgpt-conversation", input || {}, 6e4),
+    onChatGPTEvent: (input) => {
+      const fn = typeof input === "function" ? input : input?.listener;
+      if (typeof fn !== "function") return () => {
+      };
+      return cli.on("ai-create:chatgpt-event", fn);
+    },
     onChatGPTImageEvent: (input) => {
       const fn = typeof input === "function" ? input : input?.listener;
       if (typeof fn !== "function") return () => {

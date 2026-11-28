@@ -165,9 +165,12 @@ public class DoubaoPlugin implements IBridgePlugin {
             case "generate":
             case "read-article":
             case "delete-conversation":
+            case "generate-chatgpt":
             case "generate-chatgpt-image":
             case "delete-chatgpt-conversation":
-                boolean isChatGPT = "generate-chatgpt-image".equals(action) || "delete-chatgpt-conversation".equals(action);
+                boolean isChatGPT = "generate-chatgpt".equals(action)
+                        || "generate-chatgpt-image".equals(action)
+                        || "delete-chatgpt-conversation".equals(action);
                 JSONObject input = new JSONObject();
                 if (params != null) {
                     // 复制原有入参（kind, prompt, stream, artifactId, conversationId 等）

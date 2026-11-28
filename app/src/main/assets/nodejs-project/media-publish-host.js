@@ -101,6 +101,7 @@ class MediaPublishHost {
           music: typeof core.generateDoubaoMusic === 'function' ? core.generateDoubaoMusic : undefined,
           article: typeof core.readDoubaoArticle === 'function' ? core.readDoubaoArticle : undefined,
           deleteConversation: typeof core.deleteDoubaoConversation === 'function' ? core.deleteDoubaoConversation : undefined,
+          chatgptText: typeof core.generateChatGPTText === 'function' ? core.generateChatGPTText : undefined,
           chatgptImage: typeof core.generateChatGPTImages === 'function' ? core.generateChatGPTImages : undefined,
           deleteChatGPTConversation: typeof core.deleteChatGPTConversation === 'function' ? core.deleteChatGPTConversation : undefined
         };
@@ -222,7 +223,9 @@ class MediaPublishHost {
     const images = Array.isArray(record.images) ? record.images.map(image => this.formatChatGPTImage(image)) : [];
     return {
       platform: 'chatgpt',
-      text: '',
+      ...(typeof record.kind === 'string' ? { kind: record.kind } : {}),
+      text: typeof record.text === 'string' ? record.text : '',
+      ...(typeof record.replyText === 'string' ? { replyText: record.replyText } : {}),
       images,
       music: [],
       ...(record.conversation?.id ? { conversation: record.conversation } : {})
@@ -232,18 +235,23 @@ class MediaPublishHost {
   /** AI 创作：与发布服务共用能力包，流式事件经 onAiEvent 回推网页。 */
   async invokeAi(action, input, onAiEvent) {
     await this.ready;
-    if (!this.ai || (!this.ai.deleteConversation && !this.ai.text && !this.ai.chatgptImage)) {
+    if (!this.ai || (!this.ai.deleteConversation && !this.ai.text && !this.ai.chatgptText && !this.ai.chatgptImage)) {
       return replyError('CAPABILITY_UNAVAILABLE', 'AI 创作能力包尚未就绪，请检查网络后重启客户端。');
     }
     try {
-      if (action === 'generate' || action === 'generate-chatgpt-image') {
-        const isChatGPT = action === 'generate-chatgpt-image';
+      if (action === 'generate' || action === 'generate-chatgpt' || action === 'generate-chatgpt-image') {
+        const isChatGPT = action === 'generate-chatgpt' || action === 'generate-chatgpt-image';
         const { kind, cookie, prompt, stream, userAgent, requestId, envelope, ...rest } = input || {};
-        const validKind = isChatGPT ? kind === 'image' : ['text', 'image', 'music'].includes(kind);
+        const validKind = isChatGPT ? (kind === 'text' || kind === 'image') : ['text', 'image', 'music'].includes(kind);
         if (!validKind || typeof cookie !== 'string' || !cookie ||
             typeof prompt !== 'string' || !prompt.trim() || prompt.length > 10000) return replyError('INVALID_ARGUMENT', '创作参数无效。');
-        const generate = isChatGPT ? this.ai.chatgptImage : this.ai[kind];
-        if (typeof generate !== 'function') return replyError('CAPABILITY_UNAVAILABLE', isChatGPT ? '当前能力包尚未支持 ChatGPT 图片创作，请更新客户端或能力包。' : '当前能力包不支持此创作类型，请更新客户端。');
+        const generate = isChatGPT ? (kind === 'text' ? this.ai.chatgptText : this.ai.chatgptImage) : this.ai[kind];
+        if (typeof generate !== 'function') {
+          const msg = isChatGPT
+            ? (kind === 'text' ? '当前能力包尚未支持 ChatGPT 文章创作，请更新客户端或能力包。' : '当前能力包尚未支持 ChatGPT 图片创作，请更新客户端或能力包。')
+            : '当前能力包不支持此创作类型，请更新客户端。';
+          return replyError('CAPABILITY_UNAVAILABLE', msg);
+        }
         const output = generate({
           cookie,
           prompt: prompt.trim(),

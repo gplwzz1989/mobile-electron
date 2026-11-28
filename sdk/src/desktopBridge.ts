@@ -102,8 +102,10 @@ export interface DesktopBridge {
     readDoubaoArticle(input: any): Promise<DesktopBridgeResult>;
     deleteDoubaoConversation(input: any): Promise<DesktopBridgeResult>;
     onDoubaoEvent(input: ((data: any) => void) | { listener: (data: any) => void }): () => void;
+    generateChatGPT(input: any): Promise<DesktopBridgeResult>;
     generateChatGPTImage(input: any): Promise<DesktopBridgeResult>;
     deleteChatGPTConversation(input: any): Promise<DesktopBridgeResult>;
+    onChatGPTEvent(input: ((data: any) => void) | { listener: (data: any) => void }): () => void;
     onChatGPTImageEvent(input: ((data: any) => void) | { listener: (data: any) => void }): () => void;
 
     tasks: {
@@ -301,8 +303,14 @@ export function createDesktopBridge(client?: MobileElectronClient): DesktopBridg
             if (typeof fn !== 'function') return () => {};
             return cli.on('ai-create:event', fn);
         },
+        generateChatGPT: (input: any) => safeInvoke('aiCreate', 'generate-chatgpt', input || {}, 600000),
         generateChatGPTImage: (input: any) => safeInvoke('aiCreate', 'generate-chatgpt-image', input || {}, 600000),
         deleteChatGPTConversation: (input: any) => safeInvoke('aiCreate', 'delete-chatgpt-conversation', input || {}, 60000),
+        onChatGPTEvent: (input: ((data: any) => void) | { listener: (data: any) => void }) => {
+            const fn = typeof input === 'function' ? input : input?.listener;
+            if (typeof fn !== 'function') return () => {};
+            return cli.on('ai-create:chatgpt-event', fn);
+        },
         onChatGPTImageEvent: (input: ((data: any) => void) | { listener: (data: any) => void }) => {
             const fn = typeof input === 'function' ? input : input?.listener;
             if (typeof fn !== 'function') return () => {};

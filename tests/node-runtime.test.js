@@ -68,8 +68,10 @@ async function testNodeRuntime() {
   const crypto = require('crypto');
   const { createDesktopBridge } = require(sdkPath);
   const bridge = createDesktopBridge();
+  assert.strictEqual(typeof bridge.generateChatGPT, 'function', 'desktopBridge.generateChatGPT 必须存在');
   assert.strictEqual(typeof bridge.generateChatGPTImage, 'function', 'desktopBridge.generateChatGPTImage 必须存在');
   assert.strictEqual(typeof bridge.deleteChatGPTConversation, 'function', 'desktopBridge.deleteChatGPTConversation 必须存在');
+  assert.strictEqual(typeof bridge.onChatGPTEvent, 'function', 'desktopBridge.onChatGPTEvent 必须存在');
   assert.strictEqual(typeof bridge.onChatGPTImageEvent, 'function', 'desktopBridge.onChatGPTImageEvent 必须存在');
   assert.ok(bridge.capabilities.includes('chatgpt-ai-create-v1'), 'capabilities 必须声明 chatgpt-ai-create-v1');
 
@@ -81,6 +83,12 @@ async function testNodeRuntime() {
     const convId = '11111111-2222-3333-4444-555555555555';
     host.ready = Promise.resolve();
     host.ai = {
+      chatgptText: async function* (input) {
+        assert.strictEqual(input.userAgent, 'MobileTestUA/1.0');
+        yield { type: 'progress', message: '正在向 ChatGPT 发送文章创作请求…' };
+        yield { type: 'text-delta', delta: '# 移动端文章\n\n正文完成', text: '# 移动端文章\n\n正文完成' };
+        yield { type: 'complete', result: { platform: 'chatgpt', kind: 'text', conversation: { id: convId }, text: '# 移动端文章\n\n正文完成', replyText: '# 移动端文章\n\n正文完成', artifacts: [], images: [], music: [] } };
+      },
       chatgptImage: async function* (input) {
         assert.strictEqual(input.userAgent, 'MobileTestUA/1.0');
         yield { type: 'progress', message: '正在向 ChatGPT 提交图片生成请求…' };
@@ -104,6 +112,20 @@ async function testNodeRuntime() {
     assert.strictEqual(genRes.data.images[0].url, 'data:image/png;base64,iVBORw0KGgo=');
     assert.strictEqual(genRes.data.conversation.id, convId);
     assert.ok(emitted.some(e => e.type === 'image' && e.image.url === 'data:image/png;base64,iVBORw0KGgo='));
+
+    const textEmitted = [];
+    const textRes = await host.invokeAi('generate-chatgpt', {
+      kind: 'text',
+      cookie: 'oai-did=test; __Secure-next-auth.session-token=tok',
+      prompt: '写一篇移动端测试文章',
+      userAgent: 'MobileTestUA/1.0',
+      stream: true
+    }, ev => textEmitted.push(ev));
+    assert.strictEqual(textRes.ok, true);
+    assert.strictEqual(textRes.data.platform, 'chatgpt');
+    assert.strictEqual(textRes.data.kind, 'text');
+    assert.strictEqual(textRes.data.text, '# 移动端文章\n\n正文完成');
+    assert.ok(textEmitted.some(e => e.type === 'text-delta' && e.text === '# 移动端文章\n\n正文完成'));
 
     const delRes = await host.invokeAi('delete-chatgpt-conversation', {
       cookie: 'oai-did=test',

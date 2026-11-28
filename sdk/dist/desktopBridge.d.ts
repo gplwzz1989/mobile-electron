@@ -95,8 +95,12 @@ export interface DesktopBridge {
     onDoubaoEvent(input: ((data: any) => void) | {
         listener: (data: any) => void;
     }): () => void;
+    generateChatGPT(input: any): Promise<DesktopBridgeResult>;
     generateChatGPTImage(input: any): Promise<DesktopBridgeResult>;
     deleteChatGPTConversation(input: any): Promise<DesktopBridgeResult>;
+    onChatGPTEvent(input: ((data: any) => void) | {
+        listener: (data: any) => void;
+    }): () => void;
     onChatGPTImageEvent(input: ((data: any) => void) | {
         listener: (data: any) => void;
     }): () => void;

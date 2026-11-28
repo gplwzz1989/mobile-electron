@@ -701,11 +701,19 @@ public class JsBridgeEngine {
                 "            if (typeof fn !== 'function') return function() {};\n" +
                 "            return desktopBridge.events.on('ai-create:event', fn);\n" +
                 "        },\n" +
+                "        generateChatGPT: function(input) {\n" +
+                "            return invoke('aiCreate', 'generate-chatgpt', input || {}, 600000);\n" +
+                "        },\n" +
                 "        generateChatGPTImage: function(input) {\n" +
                 "            return invoke('aiCreate', 'generate-chatgpt-image', input || {}, 600000);\n" +
                 "        },\n" +
                 "        deleteChatGPTConversation: function(input) {\n" +
                 "            return invoke('aiCreate', 'delete-chatgpt-conversation', input || {}, 60000);\n" +
+                "        },\n" +
+                "        onChatGPTEvent: function(input) {\n" +
+                "            var fn = typeof input === 'function' ? input : (input && input.listener);\n" +
+                "            if (typeof fn !== 'function') return function() {};\n" +
+                "            return desktopBridge.events.on('ai-create:chatgpt-event', fn);\n" +
                 "        },\n" +
                 "        onChatGPTImageEvent: function(input) {\n" +
                 "            var fn = typeof input === 'function' ? input : (input && input.listener);\n" +
