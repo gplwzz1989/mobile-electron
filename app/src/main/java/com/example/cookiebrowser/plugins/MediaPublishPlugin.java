@@ -26,6 +26,7 @@ public class MediaPublishPlugin implements IBridgePlugin {
     @Override
     public void handleAction(String callingUrl, String action, JSONObject params, BridgeCallback callback) throws Exception {
         switch (action) {
+            case "interaction":
             case "capabilities":
             case "submit":
             case "options":

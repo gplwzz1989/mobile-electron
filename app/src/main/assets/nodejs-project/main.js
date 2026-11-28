@@ -173,6 +173,7 @@ try {
     mediaPublishHost = new MediaPublishHost({
       directory: process.argv[3],
       homeUrl: process.argv[2],
+      onInteractionAvailable: notice => bridge.channel.post('media-interaction:available', notice),
       onEvent: event => bridge.channel.post('media-publish:event', event)
     });
   }

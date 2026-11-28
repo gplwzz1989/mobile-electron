@@ -19,7 +19,8 @@ function replyError(code, error) {
 }
 
 class MediaPublishHost {
-  constructor({ directory, homeUrl, onEvent }) {
+  constructor({ directory, homeUrl, onEvent, onInteractionAvailable }) {
+    this.onInteractionAvailable = onInteractionAvailable;
     this.home = new URL(homeUrl);
     this.directory = path.join(directory, crypto.createHash('sha256').update(this.home.origin).digest('hex'));
     this.onEvent = onEvent;
@@ -87,6 +88,7 @@ class MediaPublishHost {
         if (core.apiVersion !== manifest.apiVersion || core.packageVersion !== manifest.version || typeof core.createMediaPlatform !== 'function') continue;
         const service = core.createMediaPlatform({
           state: { mode: 'file', directory: path.join(this.directory, 'state'), encryptionKey: Buffer.from(this.key, 'hex') },
+          onInteractionAvailable: this.onInteractionAvailable,
           onEvent: event => this.receive(event)
         });
         if (Object.values(actions).some(action => typeof service[action] !== 'function')) {
@@ -177,6 +179,12 @@ class MediaPublishHost {
   }
 
   async invoke(action, input) {
+    if (action === 'interaction') {
+      await this.ready;
+      const api = this.service?.interaction;
+      if (!api || !['getCapabilities','listConversations','getConversation','listMessages','listCommentedContents','listComments','sendMessage','sendComment','startSubscription','getSubscriptionState','readEvents','acknowledgeEvents','stopSubscription'].includes(input?.method)) return replyError('CAPABILITY_UNAVAILABLE', '请更新互动能力包。');
+      return this.reply(await api[input.method](input.args));
+    }
     if (!Object.hasOwn(actions, action)) return replyError('CAPABILITY_UNAVAILABLE', '当前客户端不支持此发布操作。');
     await this.ready;
     if (!this.service) return replyError('CAPABILITY_UNAVAILABLE', '发布能力包尚未就绪，请检查网络后重启客户端。');

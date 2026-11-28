@@ -110,6 +110,7 @@ public class JsBridgeEngine {
             }
         };
         NodeRuntimeManager.getInstance().registerEventListener(MEDIA_PUBLISH_EVENT, mediaPublishListener);
+        NodeRuntimeManager.getInstance().registerEventListener("media-interaction:available", mediaPublishListener);
     }
 
     private boolean isMediaPublishHome(Uri home, String url) {
@@ -307,6 +308,7 @@ public class JsBridgeEngine {
         }
         if (mediaPublishListener != null) {
             NodeRuntimeManager.getInstance().unregisterEventListener(MEDIA_PUBLISH_EVENT, mediaPublishListener);
+            NodeRuntimeManager.getInstance().unregisterEventListener("media-interaction:available", mediaPublishListener);
             mediaPublishPage = null;
             WebView webView = webViewRef.get();
             if (webView != null) WebViewCompat.removeWebMessageListener(webView, MEDIA_PUBLISH_CHANNEL);
@@ -665,6 +667,8 @@ public class JsBridgeEngine {
                 "        downloadOnlineResource: function(input) {\n" +
                 "            return invoke('file', 'downloadOnlineResource', input || {});\n" +
                 "        },\n" +
+                "        mediaInteraction: function(input) { return invoke('mediaPublish', 'interaction', input || {}); },\n" +
+                "        onMediaInteraction: function(callback) { return desktopBridge.events.on('media-interaction:available', callback); },\n" +
                 "        mediaPublishCapabilities: function(input) {\n" +
                 "            return invoke('mediaPublish', 'capabilities', input || {});\n" +
                 "        },\n" +
