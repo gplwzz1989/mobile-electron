@@ -2907,6 +2907,8 @@ ${(params == null ? void 0 : params.description) || "\u6A21\u62DF\u6307\u7EB9/\u
       },
       allowLocalMedia: (input) => safeInvoke("mediaPublish", "allowLocalMedia", input || {}),
       mediaPublishCapabilities: (input = {}) => safeInvoke("mediaPublish", "capabilities", input),
+      mediaInteraction: (input) => safeInvoke("mediaPublish", "interaction", input),
+      onMediaInteraction: (callback) => cli.on("media-interaction:available", callback),
       submitMediaPublish: (input) => safeInvoke("mediaPublish", "submit", input || {}),
       queryMediaPublishOptions: (input) => safeInvoke("mediaPublish", "options", input || {}),
       readMediaPublish: (input) => safeInvoke("mediaPublish", "read", input || {}),

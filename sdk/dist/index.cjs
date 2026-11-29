@@ -2875,6 +2875,8 @@ function createDesktopBridge(client) {
     },
     allowLocalMedia: (input) => safeInvoke("mediaPublish", "allowLocalMedia", input || {}),
     mediaPublishCapabilities: (input = {}) => safeInvoke("mediaPublish", "capabilities", input),
+    mediaInteraction: (input) => safeInvoke("mediaPublish", "interaction", input),
+    onMediaInteraction: (callback) => cli.on("media-interaction:available", callback),
     submitMediaPublish: (input) => safeInvoke("mediaPublish", "submit", input || {}),
     queryMediaPublishOptions: (input) => safeInvoke("mediaPublish", "options", input || {}),
     readMediaPublish: (input) => safeInvoke("mediaPublish", "read", input || {}),

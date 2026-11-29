@@ -3,6 +3,13 @@
  * @description Mobile Electron 双端对齐标准 window.desktopBridge 门面与异步信封契约实现
  */
 import { MobileElectronClient } from './client';
+export interface MediaInteractionRequest {
+    method: 'getCapabilities' | 'listConversations' | 'getConversation' | 'listMessages' | 'listCommentedContents' | 'listComments' | 'sendMessage' | 'sendComment' | 'startSubscription' | 'getSubscriptionState' | 'readEvents' | 'acknowledgeEvents' | 'stopSubscription';
+    args: Record<string, unknown>;
+}
+export interface MediaInteractionNotice {
+    streamKey?: string;
+}
 export interface DesktopBridgeResult<T = any> {
     ok: boolean;
     data?: T;
@@ -80,6 +87,8 @@ export interface DesktopBridge {
     getFilePath(file: any): string;
     allowLocalMedia(input: any): Promise<DesktopBridgeResult>;
     mediaPublishCapabilities(input?: any): Promise<DesktopBridgeResult>;
+    mediaInteraction(input: MediaInteractionRequest): Promise<DesktopBridgeResult>;
+    onMediaInteraction(callback: (notice?: MediaInteractionNotice) => void): () => void;
     submitMediaPublish(input: any): Promise<DesktopBridgeResult>;
     queryMediaPublishOptions(input: any): Promise<DesktopBridgeResult>;
     readMediaPublish(input: any): Promise<DesktopBridgeResult>;
