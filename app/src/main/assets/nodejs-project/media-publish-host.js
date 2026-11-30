@@ -183,7 +183,7 @@ class MediaPublishHost {
       if (action === 'interaction') {
         await this.ready;
         const api = this.service?.interaction;
-        if (!api || !['getCapabilities','listConversations','getConversation','listMessages','listCommentedContents','listComments','sendMessage','sendComment','startSubscription','getSubscriptionState','readEvents','acknowledgeEvents','stopSubscription'].includes(input?.method)) return replyError('CAPABILITY_UNAVAILABLE', '请更新互动能力包。');
+        if (!api || !['getCapabilities','listConversations','getConversation','listMessages','listCommentedContents','listComments','sendMessage','sendComment','startSubscription','getSubscriptionState','readEvents','acknowledgeEvents','stopSubscription','getAnalyticsCapabilities','collectAccountAnalytics'].includes(input?.method)) return replyError('CAPABILITY_UNAVAILABLE', '请更新互动能力包。');
         return this.reply(await api[input.method](input.args));
       }
       if (!Object.hasOwn(actions, action)) return replyError('CAPABILITY_UNAVAILABLE', '当前客户端不支持此发布操作。');
