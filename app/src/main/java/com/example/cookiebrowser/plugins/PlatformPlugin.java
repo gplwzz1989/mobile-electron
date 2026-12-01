@@ -150,6 +150,8 @@ public class PlatformPlugin implements IBridgePlugin {
                     return;
                 }
 
+                platformEntry = platformEntry.forAuthorization(taskObj != null ? taskObj.optString("authorizationEntry", "") : "");
+
                 String accountName = params.optString("accountName", taskObj != null ? taskObj.optString("accountName", taskObj.optString("username", "")) : "");
                 String taskName = params.optString("name", taskObj != null ? taskObj.optString("name", taskObj.optString("title", "")) : "");
                 String taskAction = params.optString("action", params.optString("type", "auth"));

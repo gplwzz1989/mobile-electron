@@ -1,25 +1,40 @@
 ;(function () {
   'use strict'
-  const version = '0.4.7'
+  const version = '0.4.28'
   // 发布脚本将各平台独立模块编译到此处，运行时不依赖 Node.js。
-  const accountAdapters = (() => {                                                                                              
-                                              
-                                                                                  
-                          
-                                                                     
-                                                       
- 
+  const accountAdapters = (() => {
+
+
+
+
+
+
+
+
+
+
+
 
 function object(value                       )             {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {}
 }
 function text(value                       )         {
-  return typeof value === 'string' ? value.trim() : typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : ''
+  return typeof value === 'string'
+    ? value.trim()
+    : typeof value === 'number' && Number.isSafeInteger(value)
+      ? String(value)
+      : ''
 }
 // 只读取官方响应中的字符串字段，不执行页面脚本；兼容实体和脚本字符串转义。
 function decode(value        )         {
-  return value.replace(/\\u([a-f0-9]{4})/gi, (_, hex        ) => String.fromCharCode(parseInt(hex, 16)))
-    .replace(/\\([\\/"'])/g, '$1').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+  return value
+    .replace(/\\u([a-f0-9]{4})/gi, (_, hex        ) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\([\\/"'])/g, '$1')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
 }
 function field(html        , key        )         {
   const match = new RegExp('(?:["\']?' + key + '["\']?)\\s*:\\s*(["\'])((?:\\\\.|(?!\\1)[^\\\\])*)\\1').exec(html)
@@ -33,13 +48,28 @@ class WeiboAccountAdapter                           {
     if (url && (new URL(url).origin !== 'https://weibo.com' || new URL(url).pathname !== '/')) return null
     const configText = /(?:window\.)?\$CONFIG\s*=\s*(\{[\s\S]*?\})\s*;/.exec(response)?.[1]
     if (!configText) return null
-    let config            
-    try { config = object(JSON.parse(configText)             ) } catch { return null }
+    let config
+    try {
+      config = object(JSON.parse(configText)             )
+    } catch {
+      return null
+    }
     const user = object(config.user)
     const id = text(config.uid) || text(user.idstr) || text(user.id)
-    if (!/^\d+$/.test(id) || /^0+$/.test(id) || config.islogin === false || config.islogin === 0 || config.islogin === '0') return null
+    if (
+      !/^\d+$/.test(id) ||
+      /^0+$/.test(id) ||
+      config.islogin === false ||
+      config.islogin === 0 ||
+      config.islogin === '0'
+    )
+      return null
     if (text(config.uid) && text(user.idstr || user.id) && text(config.uid) !== text(user.idstr || user.id)) return null
-    return { platformUserId: id, name: text(user.screen_name) || text(config.nick) || text(config.nick_name) || id, avatar: text(user.avatar_hd) || text(user.avatar_large) || text(user.profile_image_url) }
+    return {
+      platformUserId: id,
+      name: text(user.screen_name) || text(config.nick) || text(config.nick_name) || id,
+      avatar: text(user.avatar_hd) || text(user.avatar_large) || text(user.profile_image_url)
+    }
   }
   expired(response           , status        )          {
     if (status === 401) return true
@@ -52,11 +82,26 @@ class WechatAccountAdapter                           {
   identity(response           , url         )                         {
     // 公众号 token 是会话参数，账号唯一身份沿用参考服务的 uin，不能使用 token 或昵称替代。
     if (typeof response !== 'string') return null
-    if (url && (new URL(url).origin !== 'https://mp.weixin.qq.com' || !['/cgi-bin/home', '/cgi-bin/loginpage', '/'].includes(new URL(url).pathname))) return null
+    if (
+      url &&
+      (new URL(url).origin !== 'https://mp.weixin.qq.com' ||
+        !['/cgi-bin/home', '/cgi-bin/loginpage', '/'].includes(new URL(url).pathname))
+    )
+      return null
     const id = field(response, 'uin')
-    const token = field(response, 'token') || /(?:[?&]|&amp;)token=([0-9a-zA-Z]{3,})/.exec(response)?.[1] || (url ? new URL(url).searchParams.get('token') : '')
+    const token =
+      field(response, 'token') ||
+      /(?:[?&]|&amp;)token=([0-9a-zA-Z]{3,})/.exec(response)?.[1] ||
+      (url ? new URL(url).searchParams.get('token') : '')
     const name = field(response, 'nick_name') || field(response, 'user_name') || id
-    if (!/^\d{3,}$/.test(id) || /^0+$/.test(id) || typeof token !== 'string' || !/^[0-9a-zA-Z]{3,}$/.test(token) || /^0+$/.test(token)) return null
+    if (
+      !/^\d{3,}$/.test(id) ||
+      /^0+$/.test(id) ||
+      typeof token !== 'string' ||
+      !/^[0-9a-zA-Z]{3,}$/.test(token) ||
+      /^0+$/.test(token)
+    )
+      return null
     return { platformUserId: id, name, avatar: field(response, 'head_img') }
   }
   expired(response           , status        )          {
@@ -64,18 +109,93 @@ class WechatAccountAdapter                           {
   }
 }
 
+class XAccountAdapter                           {
+  identity(response           , url         )                         {
+    if (!url || typeof response !== 'string') return null
+    const page = new URL(url)
+    if (page.origin !== 'https://x.com' || page.pathname !== '/home') return null
+
+    // 首页引导数据同时给出当前会话的 UID 和对应用户资料。仅解析 JSON，不执行网页脚本。
+    const assignment = /<script\b[^>]*>\s*window\.__INITIAL_STATE__\s*=\s*(?=\{)/i.exec(response)
+    if (!assignment) return null
+    const start = assignment.index + assignment[0].length
+    let depth = 0
+    let inString = false
+    let escaped = false
+    for (let end = start; end < response.length; end++) {
+      const char = response[end]
+      if (inString) {
+        if (escaped) escaped = false
+        else if (char === '\\') escaped = true
+        else if (char === '"') inString = false
+        continue
+      }
+      if (char === '"') inString = true
+      else if (char === '{') depth++
+      else if (char === '}' && --depth === 0) {
+        try {
+          const state = object(JSON.parse(response.slice(start, end + 1))             )
+          const session = object(state.session)
+          const id = session.user_id
+          if (
+            session.isLoaded !== true ||
+            session.isRestrictedSession === true ||
+            typeof id !== 'string' ||
+            !/^[1-9]\d{0,19}$/.test(id)
+          )
+            return null
+          const profiles = object(object(object(state.entities).users).entities)
+          const profile = object(profiles[id])
+          const name = text(profile.name)
+          if (profile.id_str !== id || !name) return null
+          const avatar = text(profile.profile_image_url_https)
+          return { platformUserId: id, name, avatar: /^https:\/\/pbs\.twimg\.com\//.test(avatar) ? avatar : '' }
+        } catch {
+          return null
+        }
+      }
+    }
+    return null
+  }
+
+  expired(_response           , status        )          {
+    return status === 401
+  }
+}
+
+class TikTokAccountAdapter                           {
+  identity(response           , url         )                         {
+    if (url && !/^https:\/\/www\.tiktok\.com\/node-webapp\/api\/common-app-context(?:[?#]|$)/.test(url)) return null
+    const result = object(response)
+    const user = object(result.user)
+    const id = text(user.uid)
+    const name = text(user.nickName)
+    const avatars = user.avatarUri
+    const avatar = Array.isArray(avatars) ? text(avatars[0]) : ''
+    if (!/^[1-9]\d{0,19}$/.test(id) || !name) return null
+    return { platformUserId: id, name, avatar: /^https:\/\/[^/]*tiktokcdn[^/]*\//.test(avatar) ? avatar : '' }
+  }
+
+  expired(response           , status        )          {
+    const result = object(response)
+    return status === 401 || status === 403 || result.user === null || Number(result.status_code ?? 0) === 8
+  }
+}
+
 class BilibiliAccountAdapter                           {
   identity(response           , url         )                         {
     // 只采用当前登录会话的官方 nav 接口，不能以访客空间资料或 Cookie 中的 UID 代替身份核验。
     if (url && !/^https:\/\/api\.bilibili\.com\/x\/web-interface\/nav(?:[?#]|$)/.test(url)) return null
-    const result = object(response); const user = object(result.data)
-    const id = text(user.mid); const name = text(user.uname)
+    const result = object(response)
+    const user = object(result.data)
+    const id = text(user.mid)
+    const name = text(user.uname)
     if (result.code !== 0 || user.isLogin !== true || !/^[1-9]\d*$/.test(id) || !name) return null
     return { platformUserId: id, name, avatar: text(user.face) }
   }
   expired(response           , status        )          {
     const result = object(response)
-    return status === 401 || result.code === -101 || result.code === 0 && object(result.data).isLogin === false
+    return status === 401 || result.code === -101 || (result.code === 0 && object(result.data).isLogin === false)
   }
 }
 
@@ -104,7 +224,8 @@ class BaijiahaoAccountAdapter                           {
 
 class ToutiaohaoAccountAdapter                           {
   identity(response           , url         )                         {
-    if (url && !/^https:\/\/mp\.toutiao\.com\/(?:mp\/agw\/media\/get_media_info|user_info)(?:[?#]|$)/.test(url)) return null
+    if (url && !/^https:\/\/mp\.toutiao\.com\/(?:mp\/agw\/media\/get_media_info|user_info)(?:[?#]|$)/.test(url))
+      return null
     const result = object(response)
     const data = object(result.data)
     const user = object(data.user || data)
@@ -149,12 +270,26 @@ class ZhihuAccountAdapter                           {
 
 class QiehaoAccountAdapter                           {
   identity(response           , url         )                         {
-    if (url && !/^https:\/\/om\.qq\.com\/(?:mindex\/homeInfo|marticle\/creation\/initInfo|article\/ajaxgetuserinfo)(?:[?#]|$)/.test(url)) return null
+    if (
+      url &&
+      !/^https:\/\/om\.qq\.com\/(?:mindex\/homeInfo|marticle\/creation\/initInfo|article\/ajaxgetuserinfo)(?:[?#]|$)/.test(
+        url
+      )
+    )
+      return null
     const result = object(response)
     const data = object(result.data)
     const cpInfo = object(data.cpInfo || data)
-    let id = text(cpInfo.mediaid) || text(cpInfo.media_id) || text(cpInfo.id) || text(cpInfo.omuin) || text(data.omuin) || text(cpInfo.userid) || text(data.userid)
-    const name = text(cpInfo.medianame) || text(cpInfo.media_name) || text(cpInfo.nick) || text(cpInfo.name) || text(data.name)
+    let id =
+      text(cpInfo.mediaid) ||
+      text(cpInfo.media_id) ||
+      text(cpInfo.id) ||
+      text(cpInfo.omuin) ||
+      text(data.omuin) ||
+      text(cpInfo.userid) ||
+      text(data.userid)
+    const name =
+      text(cpInfo.medianame) || text(cpInfo.media_name) || text(cpInfo.nick) || text(cpInfo.name) || text(data.name)
     let avatar = text(cpInfo.header) || text(cpInfo.avatar) || text(cpInfo.head_url) || text(data.avatar)
     if (avatar.startsWith('//')) avatar = 'https:' + avatar
     const code = Number(result.code ?? object(result.response).code ?? 0)
@@ -174,7 +309,11 @@ class QiehaoAccountAdapter                           {
 
 class SouhuhaoAccountAdapter                           {
   identity(response           , url         )                         {
-    if (url && !/^https:\/\/mp\.sohu\.com\/(?:mpbp\/bp\/account\/listV2|mpfe\/v3\/login\/getUserInfo)(?:[?#]|$)/.test(url)) return null
+    if (
+      url &&
+      !/^https:\/\/mp\.sohu\.com\/(?:mpbp\/bp\/account\/listV2|mpfe\/v3\/login\/getUserInfo)(?:[?#]|$)/.test(url)
+    )
+      return null
     const result = object(response)
     const code = Number(result.code ?? -1)
     if (code !== 2000000 && code !== 0) return null
@@ -207,7 +346,8 @@ class SouhuhaoAccountAdapter                           {
 
 class WangyihaoAccountAdapter                           {
   identity(response           , url         )                         {
-    if (url && !/^https:\/\/mp\.163\.com\/wemedia\/(?:navinfo\.do|user\/getUserInfo\.do)(?:[?#]|$)/.test(url)) return null
+    if (url && !/^https:\/\/mp\.163\.com\/wemedia\/(?:navinfo\.do|user\/getUserInfo\.do)(?:[?#]|$)/.test(url))
+      return null
     const result = object(response)
     const data = object(result.data)
     const id = text(data.wemediaId) || text(data.userId) || text(data.id)
@@ -229,10 +369,18 @@ class WangyihaoAccountAdapter                           {
 
 class ShipinhaoAccountAdapter                           {
   identity(response           , url         )                         {
-    if (url && !/^https:\/\/channels\.weixin\.qq\.com\/cgi-bin\/mmfinderassistant-bin\/auth\/auth_data(?:[?#]|$)/.test(url)) return null
+    if (
+      url &&
+      !/^https:\/\/channels\.weixin\.qq\.com\/cgi-bin\/mmfinderassistant-bin\/auth\/auth_data(?:[?#]|$)/.test(url)
+    )
+      return null
     let result = object(response)
     if (typeof response === 'string') {
-      try { result = object(JSON.parse(response)             ) } catch { return null }
+      try {
+        result = object(JSON.parse(response)             )
+      } catch {
+        return null
+      }
     }
     const errCode = Number(result.errCode ?? result.ret ?? -1)
     if (errCode !== 0) return null
@@ -255,18 +403,40 @@ class ShipinhaoAccountAdapter                           {
 
 class KuaishouAccountAdapter                           {
   identity(response           , url         )                         {
-    if (url && !/^https:\/\/cp\.kuaishou\.com\/(?:creator\/pc\/(?:home\/userInfo|authority\/account\/current)|rest\/(?:v2\/creator\/pc\/authority\/account\/current|cp\/creator\/pc\/home\/userInfo|cp\/works\/v2\/common\/pc\/current\/user))(?:[?#]|$)/.test(url)) return null
+    if (
+      url &&
+      !/^https:\/\/cp\.kuaishou\.com\/(?:creator\/pc\/(?:home\/userInfo|authority\/account\/current)|rest\/(?:v2\/creator\/pc\/authority\/account\/current|cp\/creator\/pc\/home\/userInfo|cp\/works\/v2\/common\/pc\/current\/user))(?:[?#]|$)/.test(
+        url
+      )
+    )
+      return null
     let result = object(response)
     if (typeof response === 'string') {
-      try { result = object(JSON.parse(response)             ) } catch { return null }
+      try {
+        result = object(JSON.parse(response)             )
+      } catch {
+        return null
+      }
     }
     const resultCode = Number(result.result ?? -1)
     if (resultCode !== 1) return null
     const data = object(result.data || result)
     const core = object(data.coreUserInfo || data.user || data)
     let id = text(core.userId) || text(core.user_id) || text(data.userId) || text(data.user_id) || text(result.userId)
-    const name = text(core.userName) || text(core.user_name) || text(core.nickname) || text(data.userName) || text(data.nickname) || id
-    let avatar = text(core.headUrl) || text(data.headUrl) || text(core.userAvatar) || text(core.avatar) || text(data.userAvatar) || text(data.avatar)
+    const name =
+      text(core.userName) ||
+      text(core.user_name) ||
+      text(core.nickname) ||
+      text(data.userName) ||
+      text(data.nickname) ||
+      id
+    let avatar =
+      text(core.headUrl) ||
+      text(data.headUrl) ||
+      text(core.userAvatar) ||
+      text(core.avatar) ||
+      text(data.userAvatar) ||
+      text(data.avatar)
     if (avatar.startsWith('//')) avatar = 'https:' + avatar
     if (!id || !name) return null
     return { platformUserId: id, name, avatar }
@@ -282,10 +452,20 @@ class KuaishouAccountAdapter                           {
 
 class XiaohongshuAccountAdapter                           {
   identity(response           , url         )                         {
-    if (url && !/^https:\/\/(?:creator|edith)\.xiaohongshu\.com\/(?:api\/galaxy\/user\/info|galaxy\/creator\/home\/personal_info)(?:[?#]|$)/.test(url)) return null
+    if (
+      url &&
+      !/^https:\/\/(?:creator|edith)\.xiaohongshu\.com\/(?:api\/galaxy\/user\/info|galaxy\/creator\/home\/personal_info)(?:[?#]|$)/.test(
+        url
+      )
+    )
+      return null
     let result = object(response)
     if (typeof response === 'string') {
-      try { result = object(JSON.parse(response)             ) } catch { return null }
+      try {
+        result = object(JSON.parse(response)             )
+      } catch {
+        return null
+      }
     }
     const resCode = Number(result.result ?? (result.success === true ? 0 : -1))
     if (resCode !== 0 && result.success !== true) return null
@@ -306,12 +486,69 @@ class XiaohongshuAccountAdapter                           {
   }
 }
 
-class DouyinAccountAdapter                           {
+class XiaohongshuhomeAccountAdapter                           {
   identity(response           , url         )                         {
-    if (url && !/^https:\/\/creator\.douyin\.com\/(?:web\/api\/media\/user\/info|media\/user\/info)(?:[?#]|$)/.test(url)) return null
+    if (url && !/^https:\/\/edith\.xiaohongshu\.com\/api\/sns\/web\/v2\/user\/me(?:[?#]|$)/.test(url)) return null
     let result = object(response)
     if (typeof response === 'string') {
-      try { result = object(JSON.parse(response)             ) } catch { return null }
+      try {
+        result = object(JSON.parse(response)             )
+      } catch {
+        return null
+      }
+    }
+    if (Number(result.code ?? result.result) !== 0 || result.success === false) return null
+    const data = object(result.data)
+    const id = text(data.user_id) || text(data.userId)
+    const name = text(data.nickname) || text(data.userName) || id
+    let avatar = text(data.images) || text(data.imageb) || text(data.userAvatar)
+    if (avatar.startsWith('//')) avatar = 'https:' + avatar
+    return id && name && data.guest !== true ? { platformUserId: id, name, avatar } : null
+  }
+  expired(response           , status        )          {
+    if (status === 401) return true
+    const data = object(response)
+    return Number(data.code ?? data.result) === -100
+  }
+}
+
+class DouyinAccountAdapter                           {
+  hasPublishCredentials(storage           )          {
+    const values = object(object(storage)['https://creator.douyin.com'])
+    const read = (key        )             => {
+      const raw = text(values[key])
+      if (!raw) return {}
+      try {
+        const entry = object(JSON.parse(raw.startsWith('%') ? decodeURIComponent(raw) : raw)             )
+        return typeof entry.data === 'string'
+          ? object(JSON.parse(entry.data)             )
+          : entry.data === undefined
+            ? entry
+            : object(entry.data)
+      } catch {
+        return {}
+      }
+    }
+    return ['_new', ''].some((suffix) => {
+      const key = read('security-sdk/s_sdk_crypt_sdk' + suffix)
+      const ticket = read('security-sdk/s_sdk_sign_data_key/web_protect' + suffix)
+      return Boolean(text(key.ec_privateKey) && text(ticket.ticket) && text(ticket.ts_sign))
+    })
+  }
+
+  identity(response           , url         )                         {
+    if (
+      url &&
+      !/^https:\/\/creator\.douyin\.com\/(?:web\/api\/media\/user\/info|media\/user\/info)\/?(?:[?#]|$)/.test(url)
+    )
+      return null
+    let result = object(response)
+    if (typeof response === 'string') {
+      try {
+        result = object(JSON.parse(response)             )
+      } catch {
+        return null
+      }
     }
     const statusCode = Number(result.status_code ?? -1)
     if (statusCode !== 0) return null
@@ -342,9 +579,12 @@ const accountAdapters                                 = {
   shipinhao: new ShipinhaoAccountAdapter(),
   kuaishou: new KuaishouAccountAdapter(),
   xiaohongshu: new XiaohongshuAccountAdapter(),
+  xiaohongshuhome: new XiaohongshuhomeAccountAdapter(),
   douyin: new DouyinAccountAdapter(),
   weibo: new WeiboAccountAdapter(),
   wechat: new WechatAccountAdapter(),
+  tiktok: new TikTokAccountAdapter(),
+  x: new XAccountAdapter(),
   bilibili: new BilibiliAccountAdapter(),
   baijiahao: new BaijiahaoAccountAdapter(),
   toutiaohao: new ToutiaohaoAccountAdapter(),
@@ -354,18 +594,37 @@ const accountAdapters                                 = {
   wangyihao: new WangyihaoAccountAdapter()
 }
 ; return accountAdapters })()
-  const getAccountInfo = (() => {                                                                                                                                                     
-                                                                           
-                                                                                                                                 
-                            
-                     
-                          
-                                   
-              
-                      
-                                                                     
- 
-                                                                                                             
+  const getAccountInfo = (() => {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // 默认直接使用 Node.js 的网络能力；客户端可选传入同一隔离会话的请求实现，以沿用代理与 Cookie 更新。
 async function defaultAccountRequest(input                  )                               {
@@ -377,11 +636,17 @@ async function defaultAccountRequest(input                  )                   
     redirect: 'manual'
   })
   if (response.status >= 300 && response.status < 400) {
-    return { url: new URL(response.headers.get('location') || input.url, input.url).href, status: response.status, body: '' }
+    return {
+      url: new URL(response.headers.get('location') || input.url, input.url).href,
+      status: response.status,
+      body: ''
+    }
   }
   if (Number(response.headers.get('content-length')) > 2 * 1024 * 1024) throw new Error('账号信息响应过大')
   const reader = response.body?.getReader()
-  const decoder = new TextDecoder(); let body = ''; let size = 0
+  const decoder = new TextDecoder()
+  let body = ''
+  let size = 0
   if (reader) {
     try {
       while (true) {
@@ -392,23 +657,51 @@ async function defaultAccountRequest(input                  )                   
         body += decoder.decode(chunk.value, { stream: true })
       }
       body += decoder.decode()
-    } finally { await reader.cancel().catch(() => {}) }
+    } finally {
+      await reader.cancel().catch(() => {})
+    }
   }
   return { url: response.url || input.url, status: response.status, body }
 }
 
 async function getAccountInfo(input                  )                             {
   const platform = input.platformKey
-  const supportedPlatforms = ['shipinhao', 'kuaishou', 'xiaohongshu', 'douyin', 'weibo', 'wechat', 'bilibili', 'baijiahao', 'toutiaohao', 'zhihu', 'qiehao', 'souhuhao', 'wangyihao']
-  if (!supportedPlatforms.includes(platform)) return { ok: false, code: 'PLATFORM_UNSUPPORTED', error: '此平台尚未提供账号信息查询。' }
-  input.cookies = (input.cookies || []).filter(c => c && typeof c.name === 'string' && c.name.trim().length > 0)
-  if (!Array.isArray(input.cookies) || !input.cookies.length) return { ok: false, code: 'SESSION_INCOMPLETE', error: '尚未取得登录信息，请完成平台登录。' }
+  if (platform === 'xiaohongshu' && input.authorizationEntry === 'home' && input.url && new URL(input.url).origin === 'https://www.xiaohongshu.com') {
+    const home = await getAccountInfo({ ...input, platformKey: 'xiaohongshuhome', authorizationEntry: undefined })
+    return home.ok ? { ok: false, code: 'AUTH_CONTINUE', error: '主页登录已完成，请继续完成创作者中心授权。', navigateTo: 'https://creator.xiaohongshu.com/?source=official' } : home
+  }
+  const supportedPlatforms = [
+    'shipinhao',
+    'kuaishou',
+    'xiaohongshu',
+    'xiaohongshuhome',
+    'douyin',
+    'tiktok',
+    'weibo',
+    'wechat',
+    'x',
+    'bilibili',
+    'baijiahao',
+    'toutiaohao',
+    'zhihu',
+    'qiehao',
+    'souhuhao',
+    'wangyihao'
+  ]
+  if (!supportedPlatforms.includes(platform))
+    return { ok: false, code: 'PLATFORM_UNSUPPORTED', error: '此平台尚未提供账号信息查询。' }
+  input.cookies = (input.cookies || []).filter((c) => c && typeof c.name === 'string' && c.name.trim().length > 0)
+  if (!Array.isArray(input.cookies) || !input.cookies.length)
+    return { ok: false, code: 'SESSION_INCOMPLETE', error: '尚未取得登录信息，请完成平台登录。' }
 
   const allowedOriginsMap                           = {
     shipinhao: ['https://channels.weixin.qq.com'],
     kuaishou: ['https://cp.kuaishou.com'],
     xiaohongshu: ['https://creator.xiaohongshu.com', 'https://edith.xiaohongshu.com'],
+    xiaohongshuhome: ['https://www.xiaohongshu.com', 'https://edith.xiaohongshu.com'],
     douyin: ['https://creator.douyin.com'],
+    tiktok: ['https://www.tiktok.com'],
+    x: ['https://x.com'],
     bilibili: ['https://api.bilibili.com'],
     weibo: ['https://weibo.com', 'https://e.weibo.com'],
     wechat: ['https://mp.weixin.qq.com'],
@@ -423,7 +716,9 @@ async function getAccountInfo(input                  )                          
     shipinhao: 'https://channels.weixin.qq.com/platform',
     kuaishou: 'https://cp.kuaishou.com/profile',
     xiaohongshu: 'https://creator.xiaohongshu.com/',
+    xiaohongshuhome: 'https://www.xiaohongshu.com/',
     douyin: 'https://creator.douyin.com/creator-micro/home',
+    tiktok: 'https://www.tiktok.com/tiktokstudio/content',
     bilibili: 'https://member.bilibili.com/',
     weibo: 'https://weibo.com/',
     wechat: 'https://mp.weixin.qq.com/',
@@ -439,33 +734,48 @@ async function getAccountInfo(input                  )                          
   const signal = input.signal ? AbortSignal.any([input.signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000)
   const request = input.request || defaultAccountRequest
 
-  async function read(url        , extraHeaders                         , options                                     )                               {
+  async function read(
+    url        ,
+    extraHeaders                         ,
+    options
+  )                               {
     for (let redirects = 0; redirects < 5; redirects++) {
       signal.throwIfAborted()
       const target = new URL(url)
-      if (!allowedOrigins.includes(target.origin) || target.username || target.password) throw new Error('账号信息来源不匹配')
-      const cookie = input.cookies.filter(item => {
-        const domain = item.domain?.replace(/^\./, '').toLowerCase()
-        const domainCookie = item.domain?.startsWith('.') && item.hostOnly !== true
-        const path = item.path || '/'
-        return domain && (target.hostname === domain || (domainCookie && target.hostname.endsWith('.' + domain))) &&
-          (target.pathname === path || target.pathname.startsWith(path.endsWith('/') ? path : path + '/')) &&
-          (item.expirationDate === undefined || item.expirationDate <= 0 || item.expirationDate * 1000 > Date.now())
-      }).map(item => `${item.name}=${item.value}`).join('; ')
+      if (!allowedOrigins.includes(target.origin) || target.username || target.password)
+        throw new Error('账号信息来源不匹配')
+      const cookie = input.cookies
+        .filter((item) => {
+          const domain = item.domain?.replace(/^\./, '').toLowerCase()
+          const domainCookie = item.domain?.startsWith('.') && item.hostOnly !== true
+          const path = item.path || '/'
+          return (
+            domain &&
+            (target.hostname === domain || (domainCookie && target.hostname.endsWith('.' + domain))) &&
+            (target.pathname === path || target.pathname.startsWith(path.endsWith('/') ? path : path + '/')) &&
+            (item.expirationDate === undefined || item.expirationDate <= 0 || item.expirationDate * 1000 > Date.now())
+          )
+        })
+        .map((item) => `${item.name}=${item.value}`)
+        .join('; ')
       const response = await request({
         url: target.href,
         method: options?.method || 'GET',
         body: options?.body,
         headers: {
           Cookie: cookie,
-          Referer: refererMap[platform] || (allowedOrigins[0] + '/'),
+          Referer: refererMap[platform] || allowedOrigins[0] + '/',
           ...(extraHeaders || {})
         },
         signal
       })
       signal.throwIfAborted()
-      if (response.body.length > 2 * 1024 * 1024 || !allowedOrigins.includes(new URL(response.url).origin)) throw new Error('账号信息响应无效')
-      if (response.status >= 300 && response.status < 400) { url = response.url; continue }
+      if (response.body.length > 2 * 1024 * 1024 || !allowedOrigins.includes(new URL(response.url).origin))
+        throw new Error('账号信息响应无效')
+      if (response.status >= 300 && response.status < 400) {
+        url = response.url
+        continue
+      }
       return response
     }
     throw new Error('账号信息跳转次数过多')
@@ -473,86 +783,184 @@ async function getAccountInfo(input                  )                          
 
   try {
     if (platform === 'shipinhao') {
-      const response = await read('https://channels.weixin.qq.com/cgi-bin/mmfinderassistant-bin/auth/auth_data', {
-        'Content-Type': 'application/json;charset=UTF-8'
-      }, {
-        method: 'POST',
-        body: JSON.stringify({ timestamp: Date.now(), _log_finder_uin: '', _log_finder_id: '', rawKeyBuff: null, pluginSessionId: null, scene: 7, reqScene: 7 })
-      })
+      const response = await read(
+        'https://channels.weixin.qq.com/cgi-bin/mmfinderassistant-bin/auth/auth_data',
+        {
+          'Content-Type': 'application/json;charset=UTF-8'
+        },
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            timestamp: Date.now(),
+            _log_finder_uin: '',
+            _log_finder_id: '',
+            rawKeyBuff: null,
+            pluginSessionId: null,
+            scene: 7,
+            reqScene: 7
+          })
+        }
+      )
       let data            = null
-      try { data = JSON.parse(response.body)              } catch {}
-      if (response.status === 401 || (response.status >= 200 && response.status < 300 && accountAdapters.shipinhao.expired(data, response.status))) {
+      try {
+        data = JSON.parse(response.body)
+      } catch {}
+      if (
+        response.status === 401 ||
+        (response.status >= 200 && response.status < 300 && accountAdapters.shipinhao.expired(data, response.status))
+      ) {
         return { ok: false, code: 'AUTH_EXPIRED', error: '视频号登录已失效，请重新授权。' }
       }
-      const identity = response.status >= 200 && response.status < 300 ? accountAdapters.shipinhao.identity(data, response.url) : null
+      const identity =
+        response.status >= 200 && response.status < 300 ? accountAdapters.shipinhao.identity(data, response.url) : null
       if (identity) return { ok: true, identity }
     } else if (platform === 'kuaishou') {
-      const response = await read('https://cp.kuaishou.com/rest/cp/creator/pc/home/userInfo', {
-        'Content-Type': 'application/json;charset=UTF-8',
-        'X-Requested-With': 'XMLHttpRequest'
-      }, {
-        method: 'POST',
-        body: '{}'
-      })
-      let data            = null
-      try { data = JSON.parse(response.body)              } catch {}
-      if (response.status === 401 || (response.status >= 200 && response.status < 300 && accountAdapters.kuaishou.expired(data, response.status))) {
-        return { ok: false, code: 'AUTH_EXPIRED', error: '快手登录已失效，请重新授权。' }
-      }
-      let identity = response.status >= 200 && response.status < 300 ? accountAdapters.kuaishou.identity(data, response.url) : null
-      if (!identity) {
-        const webapiId = input.cookies.find(c => c.name === 'kuaishou.web.cp.api_ph')?.value || ''
-        const authResp = await read('https://cp.kuaishou.com/rest/v2/creator/pc/authority/account/current', {
+      const response = await read(
+        'https://cp.kuaishou.com/rest/cp/creator/pc/home/userInfo',
+        {
           'Content-Type': 'application/json;charset=UTF-8',
           'X-Requested-With': 'XMLHttpRequest'
-        }, {
+        },
+        {
           method: 'POST',
-          body: JSON.stringify({ 'kuaishou.web.cp.api_ph': webapiId })
-        })
+          body: '{}'
+        }
+      )
+      let data            = null
+      try {
+        data = JSON.parse(response.body)
+      } catch {}
+      if (
+        response.status === 401 ||
+        (response.status >= 200 && response.status < 300 && accountAdapters.kuaishou.expired(data, response.status))
+      ) {
+        return { ok: false, code: 'AUTH_EXPIRED', error: '快手登录已失效，请重新授权。' }
+      }
+      let identity =
+        response.status >= 200 && response.status < 300 ? accountAdapters.kuaishou.identity(data, response.url) : null
+      if (!identity) {
+        const webapiId = input.cookies.find((c) => c.name === 'kuaishou.web.cp.api_ph')?.value || ''
+        const authResp = await read(
+          'https://cp.kuaishou.com/rest/v2/creator/pc/authority/account/current',
+          {
+            'Content-Type': 'application/json;charset=UTF-8',
+            'X-Requested-With': 'XMLHttpRequest'
+          },
+          {
+            method: 'POST',
+            body: JSON.stringify({ 'kuaishou.web.cp.api_ph': webapiId })
+          }
+        )
         let authData            = null
-        try { authData = JSON.parse(authResp.body)              } catch {}
-        identity = authResp.status >= 200 && authResp.status < 300 ? accountAdapters.kuaishou.identity(authData, authResp.url) : null
+        try {
+          authData = JSON.parse(authResp.body)
+        } catch {}
+        identity =
+          authResp.status >= 200 && authResp.status < 300
+            ? accountAdapters.kuaishou.identity(authData, authResp.url)
+            : null
       }
       if (identity) return { ok: true, identity }
     } else if (platform === 'xiaohongshu') {
       const response = await read('https://creator.xiaohongshu.com/api/galaxy/user/info')
       let data            = null
-      try { data = JSON.parse(response.body)              } catch {}
-      if (response.status === 401 || (response.status >= 200 && response.status < 300 && accountAdapters.xiaohongshu.expired(data, response.status))) {
+      try {
+        data = JSON.parse(response.body)
+      } catch {}
+      if (
+        response.status === 401 ||
+        (response.status >= 200 && response.status < 300 && accountAdapters.xiaohongshu.expired(data, response.status))
+      ) {
         return { ok: false, code: 'AUTH_EXPIRED', error: '小红书登录已失效，请重新授权。' }
       }
-      const identity = response.status >= 200 && response.status < 300 ? accountAdapters.xiaohongshu.identity(data, response.url) : null
+      const identity =
+        response.status >= 200 && response.status < 300
+          ? accountAdapters.xiaohongshu.identity(data, response.url)
+          : null
+      if (identity) return { ok: true, identity }
+    } else if (platform === 'xiaohongshuhome') {
+      const response = await read('https://edith.xiaohongshu.com/api/sns/web/v2/user/me')
+      let data            = null
+      try {
+        data = JSON.parse(response.body)
+      } catch {}
+      if (accountAdapters.xiaohongshuhome.expired(data, response.status))
+        return { ok: false, code: 'AUTH_EXPIRED', error: '小红书主页登录已失效，请重新授权。' }
+      const identity =
+        response.status >= 200 && response.status < 300
+          ? accountAdapters.xiaohongshuhome.identity(data, response.url)
+          : null
       if (identity) return { ok: true, identity }
     } else if (platform === 'douyin') {
-      let response = await read('https://creator.douyin.com/web/api/media/user/info')
-      let data            = null
-      try { data = JSON.parse(response.body)              } catch {}
-      if (response.status === 401 || (response.status >= 200 && response.status < 300 && accountAdapters.douyin.expired(data, response.status))) {
-        return { ok: false, code: 'AUTH_EXPIRED', error: '抖音登录已失效，请重新授权。' }
+      let expiredResponses = 0
+      for (const endpoint of ['/web/api/media/user/info', '/media/user/info']) {
+        const response = await read('https://creator.douyin.com' + endpoint)
+        let data            = null
+        try {
+          data = JSON.parse(response.body)
+        } catch {}
+        const success = response.status >= 200 && response.status < 300
+        const identity = success ? accountAdapters.douyin.identity(data, response.url) : null
+        if (identity) return { ok: true, identity }
+        if (response.status === 401 || (success && accountAdapters.douyin.expired(data, response.status)))
+          expiredResponses++
       }
-      let identity = response.status >= 200 && response.status < 300 ? accountAdapters.douyin.identity(data, response.url) : null
-      if (!identity) {
-        response = await read('https://creator.douyin.com/media/user/info')
-        try { data = JSON.parse(response.body)              } catch {}
-        identity = response.status >= 200 && response.status < 300 ? accountAdapters.douyin.identity(data, response.url) : null
-      }
-      if (identity) return { ok: true, identity }
+      if (expiredResponses === 2) return { ok: false, code: 'AUTH_EXPIRED', error: '抖音登录已失效，请重新授权。' }
     }
-    if (platform === 'bilibili') {
+    if (platform === 'tiktok') {
+      const response = await read(
+        'https://www.tiktok.com/node-webapp/api/common-app-context?aid=1988&app_name=tiktok_creator_center&device_platform=web_pc',
+        {
+          Accept: 'application/json, text/plain, */*',
+          'agw-js-conv': 'str',
+          ...(input.cookies.find((cookie) => cookie.name === 'tt_csrf_token')?.value
+            ? { 'tt-csrf-token': input.cookies.find((cookie) => cookie.name === 'tt_csrf_token') .value }
+            : {})
+        }
+      )
+      let data            = null
+      try {
+        data = JSON.parse(response.body)
+      } catch {}
+      if (accountAdapters.tiktok.expired(data, response.status)) {
+        return { ok: false, code: 'AUTH_EXPIRED', error: 'TikTok 登录已失效，请重新授权。' }
+      }
+      const identity = response.status === 200 ? accountAdapters.tiktok.identity(data, response.url) : null
+      if (identity) return { ok: true, identity }
+    } else if (platform === 'x') {
+      const response = await read('https://x.com/home', { Accept: 'text/html', 'Cache-Control': 'no-cache' })
+      const page = new URL(response.url)
+      const signedOut =
+        response.status === 200 &&
+        (page.pathname === '/i/flow/login' ||
+          (page.pathname === '/' && /href=["']\/i\/jf\/onboarding\/web\?mode=login(?:&|["'])/.test(response.body)))
+      if (accountAdapters.x.expired(response.body, response.status) || signedOut) {
+        return { ok: false, code: 'AUTH_EXPIRED', error: 'X 登录已失效，请重新授权。' }
+      }
+      const identity = response.status === 200 ? accountAdapters.x.identity(response.body, response.url) : null
+      if (identity) return { ok: true, identity }
+    } else if (platform === 'bilibili') {
       const response = await read('https://api.bilibili.com/x/web-interface/nav')
       let data            = null
-      try { data = JSON.parse(response.body)              } catch {}
-      if (response.status === 401 || (response.status >= 200 && response.status < 300 && accountAdapters.bilibili.expired(data, response.status))) {
+      try {
+        data = JSON.parse(response.body)
+      } catch {}
+      if (
+        response.status === 401 ||
+        (response.status >= 200 && response.status < 300 && accountAdapters.bilibili.expired(data, response.status))
+      ) {
         return { ok: false, code: 'AUTH_EXPIRED', error: '哔哩哔哩登录已失效，请重新授权。' }
       }
-      const identity = response.status >= 200 && response.status < 300 ? accountAdapters.bilibili.identity(data, response.url) : null
+      const identity =
+        response.status >= 200 && response.status < 300 ? accountAdapters.bilibili.identity(data, response.url) : null
       if (identity) return { ok: true, identity }
     } else if (platform === 'wechat') {
       const origin = 'https://mp.weixin.qq.com'
       const originStorage = input.storage?.[origin]
-      const storedUrl = originStorage && typeof originStorage === 'object'
-        ? (originStorage                           ).__url__
-        : input.storage?.__url__
+      const storedUrl =
+        originStorage && typeof originStorage === 'object'
+          ? (originStorage                           ).__url__
+          : input.storage?.__url__
       const readToken = (value         )         => {
         if (typeof value !== 'string') return ''
         try {
@@ -560,7 +968,9 @@ async function getAccountInfo(input                  )                          
           if (url.origin !== origin || url.pathname !== '/cgi-bin/home' || url.username || url.password) return ''
           const token = url.searchParams.get('token') || ''
           return /^[0-9a-zA-Z]{3,}$/.test(token) ? token : ''
-        } catch { return '' }
+        } catch {
+          return ''
+        }
       }
       const token = readToken(input.url) || readToken(storedUrl)
       if (token) {
@@ -579,7 +989,10 @@ async function getAccountInfo(input                  )                          
     } else if (platform === 'weibo') {
       // 与参考能力包一致：先取得当前 Cookie 对应账号，再读取该账号页面；绝不采信当前打开的访客资料页。
       const response = await read('https://weibo.com/')
-      const identity = response.status >= 200 && response.status < 300 ? accountAdapters.weibo.identity(response.body, response.url) : null
+      const identity =
+        response.status >= 200 && response.status < 300
+          ? accountAdapters.weibo.identity(response.body, response.url)
+          : null
       if (identity) return { ok: true, identity }
       const profile = await read('https://e.weibo.com/v1/eps/native/info')
       if (profile.status >= 200 && profile.status < 300) {
@@ -588,7 +1001,8 @@ async function getAccountInfo(input                  )                          
           const parsed            = JSON.parse(profile.body)
           if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) data = parsed
         } catch {}
-        const profileData = data.data !== null && typeof data.data === 'object' && !Array.isArray(data.data) ? data.data : {}
+        const profileData =
+          data.data !== null && typeof data.data === 'object' && !Array.isArray(data.data) ? data.data : {}
         const profileUrl = typeof profileData.profile === 'string' ? profileData.profile : ''
         const userId = /(?:^|\/)u\/(\d+)(?:[/?#]|$)/.exec(profileUrl)?.[1]
         if (userId) {
@@ -600,29 +1014,49 @@ async function getAccountInfo(input                  )                          
     } else if (platform === 'baijiahao') {
       const response = await read('https://baijiahao.baidu.com/builder/app/appinfo')
       let data            = null
-      try { data = JSON.parse(response.body)              } catch {}
-      if (response.status === 401 || (response.status >= 200 && response.status < 300 && accountAdapters.baijiahao.expired(data, response.status))) {
+      try {
+        data = JSON.parse(response.body)
+      } catch {}
+      if (
+        response.status === 401 ||
+        (response.status >= 200 && response.status < 300 && accountAdapters.baijiahao.expired(data, response.status))
+      ) {
         return { ok: false, code: 'AUTH_EXPIRED', error: '百家号登录已失效，请重新授权。' }
       }
-      const identity = response.status >= 200 && response.status < 300 ? accountAdapters.baijiahao.identity(data, response.url) : null
+      const identity =
+        response.status >= 200 && response.status < 300 ? accountAdapters.baijiahao.identity(data, response.url) : null
       if (identity) return { ok: true, identity }
     } else if (platform === 'toutiaohao') {
       const response = await read('https://mp.toutiao.com/mp/agw/media/get_media_info')
       let data            = null
-      try { data = JSON.parse(response.body)              } catch {}
-      if (response.status === 401 || (response.status >= 200 && response.status < 300 && accountAdapters.toutiaohao.expired(data, response.status))) {
+      try {
+        data = JSON.parse(response.body)
+      } catch {}
+      if (
+        response.status === 401 ||
+        (response.status >= 200 && response.status < 300 && accountAdapters.toutiaohao.expired(data, response.status))
+      ) {
         return { ok: false, code: 'AUTH_EXPIRED', error: '头条号登录已失效，请重新授权。' }
       }
-      const identity = response.status >= 200 && response.status < 300 ? accountAdapters.toutiaohao.identity(data, response.url) : null
+      const identity =
+        response.status >= 200 && response.status < 300 ? accountAdapters.toutiaohao.identity(data, response.url) : null
       if (identity) return { ok: true, identity }
     } else if (platform === 'zhihu') {
-      const response = await read('https://www.zhihu.com/api/v4/me?include=is_realname,available_message_types,default_notifications_count,follow_notifications_count,vote_thank_notifications_count,messages_count,email,account_status,is_bind_phone,name,is_destroy_waiting')
+      const response = await read(
+        'https://www.zhihu.com/api/v4/me?include=is_realname,available_message_types,default_notifications_count,follow_notifications_count,vote_thank_notifications_count,messages_count,email,account_status,is_bind_phone,name,is_destroy_waiting'
+      )
       let data            = null
-      try { data = JSON.parse(response.body)              } catch {}
-      if (response.status === 401 || (response.status >= 200 && response.status < 300 && accountAdapters.zhihu.expired(data, response.status))) {
+      try {
+        data = JSON.parse(response.body)
+      } catch {}
+      if (
+        response.status === 401 ||
+        (response.status >= 200 && response.status < 300 && accountAdapters.zhihu.expired(data, response.status))
+      ) {
         return { ok: false, code: 'AUTH_EXPIRED', error: '知乎登录已失效，请重新授权。' }
       }
-      const identity = response.status >= 200 && response.status < 300 ? accountAdapters.zhihu.identity(data, response.url) : null
+      const identity =
+        response.status >= 200 && response.status < 300 ? accountAdapters.zhihu.identity(data, response.url) : null
       if (identity) return { ok: true, identity }
     } else if (platform === 'qiehao') {
       let identity                         = null
@@ -630,8 +1064,13 @@ async function getAccountInfo(input                  )                          
       try {
         const homeRes = await read('https://om.qq.com/mindex/homeInfo?app=all&relogin=1')
         let homeData            = null
-        try { homeData = JSON.parse(homeRes.body)              } catch {}
-        if (homeRes.status === 401 || (homeRes.status >= 200 && homeRes.status < 300 && accountAdapters.qiehao.expired(homeData, homeRes.status))) {
+        try {
+          homeData = JSON.parse(homeRes.body)
+        } catch {}
+        if (
+          homeRes.status === 401 ||
+          (homeRes.status >= 200 && homeRes.status < 300 && accountAdapters.qiehao.expired(homeData, homeRes.status))
+        ) {
           isExpired = true
         } else if (homeRes.status >= 200 && homeRes.status < 300) {
           identity = accountAdapters.qiehao.identity(homeData, homeRes.url)
@@ -641,7 +1080,9 @@ async function getAccountInfo(input                  )                          
         try {
           const initRes = await read('https://om.qq.com/marticle/creation/initInfo?params=%7B%7D&relogin=1')
           let initData            = null
-          try { initData = JSON.parse(initRes.body)              } catch {}
+          try {
+            initData = JSON.parse(initRes.body)
+          } catch {}
           if (initRes.status >= 200 && initRes.status < 300) {
             const initIdentity = accountAdapters.qiehao.identity(initData, initRes.url)
             if (initIdentity) {
@@ -656,7 +1097,17 @@ async function getAccountInfo(input                  )                          
       }
       if (isExpired && !identity) return { ok: false, code: 'AUTH_EXPIRED', error: '企鹅号登录已失效，请重新授权。' }
       if (identity) {
-        const uin = input.cookies.find(c => c.name === 'userid' || c.name === 'omuin' || c.name === 'login_uin' || c.name === 'uin' || c.name === 'srcopenid' || c.name === 'qlogin_uid')?.value?.replace(/^o0*/, '')
+        const uin = input.cookies
+          .find(
+            (c) =>
+              c.name === 'userid' ||
+              c.name === 'omuin' ||
+              c.name === 'login_uin' ||
+              c.name === 'uin' ||
+              c.name === 'srcopenid' ||
+              c.name === 'qlogin_uid'
+          )
+          ?.value?.replace(/^o0*/, '')
         if (uin && (!identity.platformUserId || identity.platformUserId === identity.name)) {
           identity.platformUserId = uin
         }
@@ -664,65 +1115,104 @@ async function getAccountInfo(input                  )                          
       }
       return { ok: false, code: 'ACCOUNT_INFO_PENDING', error: '平台尚未确认登录账号，请完成登录后稍候。' }
     } else if (platform === 'souhuhao') {
-      const mpCvCookie = input.cookies.find(item => item.name === 'mp-cv')?.value || ''
+      const mpCvCookie = input.cookies.find((item) => item.name === 'mp-cv')?.value || ''
       const extra                         = mpCvCookie ? { 'sp-cm': mpCvCookie, 'mp-cv': mpCvCookie } : {}
       const response = await read('https://mp.sohu.com/mpbp/bp/account/listV2', extra)
       let data            = null
-      try { data = JSON.parse(response.body)              } catch {}
-      if (response.status === 401 || (response.status >= 200 && response.status < 300 && accountAdapters.souhuhao.expired(data, response.status))) {
+      try {
+        data = JSON.parse(response.body)
+      } catch {}
+      if (
+        response.status === 401 ||
+        (response.status >= 200 && response.status < 300 && accountAdapters.souhuhao.expired(data, response.status))
+      ) {
         return { ok: false, code: 'AUTH_EXPIRED', error: '搜狐号登录已失效，请重新授权。' }
       }
-      const identity = response.status >= 200 && response.status < 300 ? accountAdapters.souhuhao.identity(data, response.url) : null
+      const identity =
+        response.status >= 200 && response.status < 300 ? accountAdapters.souhuhao.identity(data, response.url) : null
       if (identity) return { ok: true, identity }
     } else if (platform === 'wangyihao') {
       const response = await read('https://mp.163.com/wemedia/navinfo.do')
       let data            = null
-      try { data = JSON.parse(response.body)              } catch {}
-      if (response.status === 401 || (response.status >= 200 && response.status < 300 && accountAdapters.wangyihao.expired(data, response.status))) {
+      try {
+        data = JSON.parse(response.body)
+      } catch {}
+      if (
+        response.status === 401 ||
+        (response.status >= 200 && response.status < 300 && accountAdapters.wangyihao.expired(data, response.status))
+      ) {
         return { ok: false, code: 'AUTH_EXPIRED', error: '网易号登录已失效，请重新授权。' }
       }
-      const identity = response.status >= 200 && response.status < 300 ? accountAdapters.wangyihao.identity(data, response.url) : null
+      const identity =
+        response.status >= 200 && response.status < 300 ? accountAdapters.wangyihao.identity(data, response.url) : null
       if (identity) return { ok: true, identity }
     }
     return { ok: false, code: 'ACCOUNT_INFO_PENDING', error: '平台尚未确认登录账号，请完成登录后稍候。' }
   } catch {
-    return { ok: false, code: input.signal?.aborted ? 'CANCELLED' : 'ACCOUNT_INFO_REQUEST_FAILED', error: input.signal?.aborted ? '已取消平台授权。' : '账号信息核验暂未完成，请检查平台登录状态和网络。' }
+    return {
+      ok: false,
+      code: input.signal?.aborted ? 'CANCELLED' : 'ACCOUNT_INFO_REQUEST_FAILED',
+      error: input.signal?.aborted ? '已取消平台授权。' : '账号信息核验暂未完成，请检查平台登录状态和网络。'
+    }
   }
 }
 ; return getAccountInfo })()
   const detectors = {"shipinhao":(data => Boolean(data?.finderUser)),"kuaishou":(data => Boolean(data?.coreUserInfo)),"xiaohongshu":(data => Boolean(data?.red_num)),"douyin":(data => data?.status_code === 0 && Boolean(data?.user))}
-  const catalog = [{"key":"shipinhao","code":"ShiPinHao","name":"视频号","url":"https://channels.weixin.qq.com/platform","origins":["https://channels.weixin.qq.com"],"responsePath":"/mmfinderassistant-bin/auth/auth_data","settleMs":8000,"storageKeys":[],"accountInfo":true},{"key":"kuaishou","code":"KuaiShou","name":"快手","url":"https://cp.kuaishou.com","origins":["https://cp.kuaishou.com"],"responsePath":"/rest/cp/creator/pc/home/userInfo","storageKeys":[],"responsePaths":["/rest/cp/creator/pc/home/userInfo","/rest/cp/works/v2/common/pc/current/user","/creator/pc/home/userInfo","/creator/pc/authority/account/current"],"accountInfo":true},{"key":"xiaohongshu","code":"XiaoHongShu","name":"小红书","url":"https://creator.xiaohongshu.com","origins":["https://creator.xiaohongshu.com","https://edith.xiaohongshu.com"],"responsePath":"/galaxy/creator/home/personal_info","storageKeys":["b1","p1","b1b1"],"responsePaths":["/galaxy/creator/home/personal_info","/api/galaxy/user/info"],"identityRequest":"/api/galaxy/user/info","accountInfo":true},{"key":"douyin","code":"DouYin","name":"抖音","url":"https://creator.douyin.com","origins":["https://creator.douyin.com","https://lf-zt.douyin.com"],"responsePath":"/media/user/info","responsePaths":["/web/api/media/user/info","/media/user/info"],"storageKeys":["security-sdk/s_sdk_cert_key","security-sdk/s_sdk_sign_data_key/web_protect","security-sdk/s_sdk_crypt_sdk"],"accountInfo":true},{"key":"weibo","code":"XinLangWeiBo","name":"新浪微博","url":"https://weibo.com/","origins":["https://weibo.com","https://e.weibo.com"],"responsePath":"/ajax/config/get_config","responsePaths":["/ajax/config/get_config","/config/get_config"],"settleMs":2000,"storageKeys":[],"accountInfo":true},{"key":"wechat","code":"WeiXinGongZhongHao","name":"微信公众号","url":"https://mp.weixin.qq.com/cgi-bin/loginpage?url=%2Fcgi-bin%2Fhome","origins":["https://mp.weixin.qq.com"],"responsePath":"/cgi-bin/bizlogin","responsePaths":["/cgi-bin/bizlogin","/wxamp/cgi/getNavInfo"],"documentPaths":["/cgi-bin/loginpage","/cgi-bin/home"],"identityRequest":"https://mp.weixin.qq.com/cgi-bin/loginpage?url=%2Fcgi-bin%2Fhome","settleMs":6000,"storageKeys":[],"accountInfo":true},{"key":"bilibili","code":"BiLiBiLi","name":"哔哩哔哩","url":"https://member.bilibili.com/platform/home","origins":["https://member.bilibili.com","https://passport.bilibili.com","https://api.bilibili.com","https://www.bilibili.com"],"responsePath":"/x/passport-login/web/cookie/info","responsePaths":["/x/passport-login/web/cookie/info","/x/web-interface/nav"],"storageKeys":[],"accountInfo":true},{"key":"baijiahao","code":"BaiJiaHao","name":"百家号","url":"https://baijiahao.baidu.com/builder/rc/home","origins":["https://baijiahao.baidu.com","https://passport.baidu.com","https://baidu.com"],"responsePath":"/builder/app/appinfo","responsePaths":["/builder/app/appinfo","/builder/rc/home"],"storageKeys":[],"accountInfo":true,"settleMs":2000},{"key":"toutiaohao","code":"TouTiaoHao","name":"头条号","url":"https://mp.toutiao.com/profile_v4/","origins":["https://mp.toutiao.com","https://sso.toutiao.com"],"responsePath":"/mp/agw/media/get_media_info","responsePaths":["/mp/agw/media/get_media_info","/user_info/"],"storageKeys":[],"accountInfo":true,"settleMs":2000},{"key":"zhihu","code":"ZhiHu","name":"知乎","url":"https://www.zhihu.com/creator","origins":["https://www.zhihu.com","https://creator.zhihu.com"],"responsePath":"/api/v4/me","responsePaths":["/api/v4/me"],"storageKeys":[],"accountInfo":true,"settleMs":2000},{"key":"qiehao","code":"QiEHao","name":"企鹅号","url":"https://om.qq.com/main","origins":["https://om.qq.com","https://open.tencent.com","https://qq.com","https://tencent.com"],"responsePath":"/mindex/homeInfo","responsePaths":["/mindex/homeInfo","/marticle/creation/initInfo","/article/ajaxgetuserinfo"],"storageKeys":[],"accountInfo":true,"settleMs":2000},{"key":"souhuhao","code":"SouHuHao","name":"搜狐号","url":"https://mp.sohu.com/mpfe/v3/main","origins":["https://mp.sohu.com","https://v2.sohu.com"],"responsePath":"/mpbp/bp/account/listV2","responsePaths":["/mpbp/bp/account/listV2","/mpfe/v3/login/getUserInfo"],"storageKeys":[],"accountInfo":true,"settleMs":2000},{"key":"wangyihao","code":"WangYiHao","name":"网易号","url":"https://mp.163.com/index.html","origins":["https://mp.163.com","https://reg.163.com"],"responsePath":"/wemedia/navinfo.do","responsePaths":["/wemedia/navinfo.do","/wemedia/user/getUserInfo.do"],"storageKeys":[],"accountInfo":true,"settleMs":2000}]
+  const catalog = [{"key":"shipinhao","code":"ShiPinHao","name":"视频号","url":"https://channels.weixin.qq.com/platform","origins":["https://channels.weixin.qq.com"],"responsePath":"/mmfinderassistant-bin/auth/auth_data","settleMs":8000,"storageKeys":[],"accountInfo":true},{"key":"kuaishou","code":"KuaiShou","name":"快手","url":"https://cp.kuaishou.com","origins":["https://cp.kuaishou.com"],"responsePath":"/rest/cp/creator/pc/home/userInfo","storageKeys":[],"responsePaths":["/rest/cp/creator/pc/home/userInfo","/rest/cp/works/v2/common/pc/current/user","/creator/pc/home/userInfo","/creator/pc/authority/account/current"],"accountInfo":true},{"key":"xiaohongshu","code":"XiaoHongShu","name":"小红书","url":"https://creator.xiaohongshu.com","origins":["https://creator.xiaohongshu.com","https://edith.xiaohongshu.com","https://www.xiaohongshu.com"],"authorizationEntries":{"home":{"url":"https://www.xiaohongshu.com","transitionPlatformKey":"xiaohongshuhome","nextUrl":"https://creator.xiaohongshu.com/?source=official"},"creator":{"url":"https://creator.xiaohongshu.com"}},"responsePath":"/galaxy/creator/home/personal_info","storageKeys":["b1","p1","b1b1"],"responsePaths":["/galaxy/creator/home/personal_info","/api/galaxy/user/info"],"identityRequest":"/api/galaxy/user/info","accountInfo":true},{"key":"xiaohongshuhome","code":"XiaoHongShuHome","name":"小红书","hidden":true,"url":"https://www.xiaohongshu.com","origins":["https://www.xiaohongshu.com","https://edith.xiaohongshu.com"],"responsePath":"/api/sns/web/v2/user/me","responsePaths":["/api/sns/web/v2/user/me"],"identityRequest":"https://edith.xiaohongshu.com/api/sns/web/v2/user/me","storageKeys":["b1"],"accountInfo":true},{"key":"douyin","code":"DouYin","name":"抖音","url":"https://creator.douyin.com","origins":["https://creator.douyin.com","https://lf-zt.douyin.com"],"responsePath":"/media/user/info","responsePaths":["/web/api/media/user/info","/media/user/info"],"identityRequest":"/web/api/media/user/info","useObservedIdentity":true,"publishCredentialsUrl":"https://creator.douyin.com/creator-micro/certification","publishCredentialsTimeoutMs":10000,"storageKeys":["security-sdk/s_sdk_cert_key","security-sdk/s_sdk_sign_data_key/token","security-sdk/s_sdk_sign_data_key/token_new","security-sdk/s_sdk_pri_key","security-sdk/s_sdk_sign_data_key/web_protect","security-sdk/s_sdk_sign_data_key/web_protect_new","security-sdk/s_sdk_crypt_sdk","security-sdk/s_sdk_crypt_sdk_new","bd_ticket_guard_pubKey","bd_ticket_guard_tssign"],"accountInfo":true},{"key":"tiktok","code":"TikTok","name":"TikTok","url":"https://www.tiktok.com/tiktokstudio/upload","origins":["https://www.tiktok.com"],"responsePath":"/node-webapp/api/common-app-context","responsePaths":["/node-webapp/api/common-app-context"],"identityRequest":"https://www.tiktok.com/node-webapp/api/common-app-context?aid=1988&app_name=tiktok_creator_center&device_platform=web_pc","settleMs":2000,"storageKeys":[],"accountInfo":true},{"key":"weibo","code":"XinLangWeiBo","name":"新浪微博","url":"https://weibo.com/","origins":["https://weibo.com","https://e.weibo.com"],"responsePath":"/ajax/config/get_config","responsePaths":["/ajax/config/get_config","/config/get_config"],"settleMs":2000,"storageKeys":[],"accountInfo":true},{"key":"wechat","code":"WeiXinGongZhongHao","name":"微信公众号","url":"https://mp.weixin.qq.com/cgi-bin/loginpage?url=%2Fcgi-bin%2Fhome","origins":["https://mp.weixin.qq.com"],"responsePath":"/cgi-bin/bizlogin","responsePaths":["/cgi-bin/bizlogin","/wxamp/cgi/getNavInfo"],"documentPaths":["/cgi-bin/loginpage","/cgi-bin/home"],"identityRequest":"https://mp.weixin.qq.com/cgi-bin/loginpage?url=%2Fcgi-bin%2Fhome","settleMs":6000,"storageKeys":[],"accountInfo":true},{"key":"x","code":"X","name":"X（推特）","url":"https://x.com/home","origins":["https://x.com"],"responsePaths":[],"documentPaths":["/home"],"identityRequest":"https://x.com/home","storageKeys":[],"accountInfo":true},{"key":"bilibili","code":"BiLiBiLi","name":"哔哩哔哩","url":"https://member.bilibili.com/platform/home","origins":["https://member.bilibili.com","https://passport.bilibili.com","https://api.bilibili.com","https://www.bilibili.com"],"responsePath":"/x/passport-login/web/cookie/info","responsePaths":["/x/passport-login/web/cookie/info","/x/web-interface/nav"],"storageKeys":[],"accountInfo":true},{"key":"baijiahao","code":"BaiJiaHao","name":"百家号","url":"https://baijiahao.baidu.com/builder/rc/home","origins":["https://baijiahao.baidu.com","https://passport.baidu.com","https://baidu.com"],"responsePath":"/builder/app/appinfo","responsePaths":["/builder/app/appinfo","/builder/rc/home"],"storageKeys":[],"accountInfo":true,"settleMs":2000},{"key":"toutiaohao","code":"TouTiaoHao","name":"头条号","url":"https://mp.toutiao.com/profile_v4/","origins":["https://mp.toutiao.com","https://sso.toutiao.com"],"responsePath":"/mp/agw/media/get_media_info","responsePaths":["/mp/agw/media/get_media_info","/user_info/"],"storageKeys":[],"accountInfo":true,"settleMs":2000},{"key":"zhihu","code":"ZhiHu","name":"知乎","url":"https://www.zhihu.com/creator","origins":["https://www.zhihu.com","https://creator.zhihu.com"],"responsePath":"/api/v4/me","responsePaths":["/api/v4/me"],"storageKeys":[],"accountInfo":true,"settleMs":2000},{"key":"qiehao","code":"QiEHao","name":"企鹅号","url":"https://om.qq.com/main","origins":["https://om.qq.com","https://open.tencent.com","https://qq.com","https://tencent.com"],"responsePath":"/mindex/homeInfo","responsePaths":["/mindex/homeInfo","/marticle/creation/initInfo","/article/ajaxgetuserinfo"],"storageKeys":[],"accountInfo":true,"settleMs":2000},{"key":"souhuhao","code":"SouHuHao","name":"搜狐号","url":"https://mp.sohu.com/mpfe/v3/main","origins":["https://mp.sohu.com","https://v2.sohu.com"],"responsePath":"/mpbp/bp/account/listV2","responsePaths":["/mpbp/bp/account/listV2","/mpfe/v3/login/getUserInfo"],"storageKeys":[],"accountInfo":true,"settleMs":2000},{"key":"wangyihao","code":"WangYiHao","name":"网易号","url":"https://mp.163.com/index.html","origins":["https://mp.163.com","https://reg.163.com"],"responsePath":"/wemedia/navinfo.do","responsePaths":["/wemedia/navinfo.do","/wemedia/user/getUserInfo.do"],"storageKeys":[],"accountInfo":true,"settleMs":2000}]
+
+
+
+
+
+
+
+// 入口选择只影响授权步骤，账号归属与最终身份核验始终采用统一平台。
+class AuthorizationEntryPolicy {
+  static resolve                                 (catalog     , key        , entry         )                {
+    const platform = catalog.find(item => item.key === (key === 'xiaohongshuhome' ? 'xiaohongshu' : key))
+    if (!platform) return undefined
+    const selected = entry || (key === 'xiaohongshuhome' ? 'home' : 'creator')
+    if (!platform.authorizationEntries) return platform
+    const definition = platform.authorizationEntries[selected]
+    if (!definition) throw new Error('授权入口无效，请重新选择。')
+    return { ...platform, url: definition.url, ...(definition.transitionPlatformKey && definition.nextUrl
+      ? { authorizationTransition: { platformKey: definition.transitionPlatformKey, nextUrl: definition.nextUrl } }
+      : {}) }
+  }
+}
+
+  const resolveAuthorizationPlatform = (key, entry) => AuthorizationEntryPolicy.resolve(catalog, key, entry)
   const checkAccountAlive = (() => {/**
  * 账号授权状态真实检测适配器
- * 支持所有已实现发布/授权能力的 13 个主流平台真实网络检测
+ * 支持已接入平台的真实网络检测
  * 采用面向对象设计与 BaseResult<number> 标准契约
  * 纯原生 Fetch 跨环境实现：既可在 Node 环境运行，也可在桌面客户端隔离 VM 环境中运行
  */
 
-                                  
-              
-              
-          
- 
 
-                              
-              
-               
-                 
-               
-                  
-                    
-                        
- 
 
-                                  
-                   
-                      
-                                        
-                                                  
-             
-                    
- 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 class PlatformAccountChecker {
   /**
@@ -734,7 +1224,7 @@ class PlatformAccountChecker {
     weixinvideo: 'shipinhao',
 
     douyin: 'douyin',
-    tiktok: 'douyin',
+    tiktok: 'tiktok',
 
     kuaishou: 'kuaishou',
     ks: 'kuaishou',
@@ -742,13 +1232,15 @@ class PlatformAccountChecker {
     xiaohongshu: 'xiaohongshu',
     rednote: 'xiaohongshu',
     xhs: 'xiaohongshu',
-    xiaohongshuhome: 'xiaohongshu',
+    xiaohongshuhome: 'xiaohongshuhome',
 
     bilibili: 'bilibili',
     bili: 'bilibili',
 
     weibo: 'weibo',
     xinlangweibo: 'weibo',
+
+    x: 'x',
 
     wechat: 'wechat',
     gzh: 'wechat',
@@ -805,7 +1297,7 @@ class PlatformAccountChecker {
    * 检测平台账号真实登录状态
    * 指标数字：1 为有效，0 为失效，其他数值保留原始细分状态码
    */
-         async checkAccountAlive(input                        )                              {
+         async checkAccountAlive(input                        , readAccountInfo                        )                              {
     const canonical = this.resolveCanonicalPlatform(input.platformKey, input.platform)
 
     if (!canonical) {
@@ -846,8 +1338,10 @@ class PlatformAccountChecker {
     }
 
     // 小红书特殊会话补全：若 Storage 中有 b1 且 Cookie 中缺少，自动合并补入
-    if (canonical === 'xiaohongshu' && input.storage) {
-      const storageObj = input.storage['https://creator.xiaohongshu.com'] || input.storage['https://edith.xiaohongshu.com'] || {}
+    if ((canonical === 'xiaohongshu' || canonical === 'xiaohongshuhome') && input.storage) {
+      const storageObj = canonical === 'xiaohongshuhome'
+        ? input.storage['https://www.xiaohongshu.com'] || input.storage['https://edith.xiaohongshu.com'] || {}
+        : input.storage['https://creator.xiaohongshu.com'] || input.storage['https://edith.xiaohongshu.com'] || {}
       const b1 = storageObj.b1
       if (typeof b1 === 'string' && b1) {
         const existing = cookieList.find(c => c.name === 'b1')
@@ -860,6 +1354,15 @@ class PlatformAccountChecker {
     }
 
     const timeoutMs = typeof input.timeoutMs === 'number' && input.timeoutMs > 0 ? input.timeoutMs : 12000
+
+    if (canonical === 'x' || canonical === 'tiktok') {
+      if (!readAccountInfo) return { code: -2, msg: `当前能力包无法核验${canonical === 'x' ? ' X' : ' TikTok'}登录状态`, data: -2 }
+      const cookies = cookieList.map(cookie => ({ ...cookie, domain: cookie.domain || (canonical === 'x' ? 'x.com' : 'tiktok.com') }))
+      const result = await readAccountInfo({ platformKey: canonical, cookies, signal: AbortSignal.timeout(Math.min(timeoutMs, 15000)) })
+      if (result.ok) return { code: 0, msg: '账号授权有效', data: 1 }
+      if (result.code === 'AUTH_EXPIRED') return { code: 0, msg: '账号授权已失效', data: 0 }
+      return { code: 0, msg: result.error, data: -1 }
+    }
 
     // 允许测试或具备服务模块的环境介入；在桌面客户端 VM 等无该模块的环境下安全降级
     try {
@@ -898,6 +1401,9 @@ class PlatformAccountChecker {
           break
         case 'xiaohongshu':
           aliveCode = await this.checkXiaohongshu(cookieList, timeoutMs)
+          break
+        case 'xiaohongshuhome':
+          aliveCode = await this.checkXiaohongshuhome(cookieList, timeoutMs)
           break
         case 'bilibili':
           aliveCode = await this.checkBilibili(cookieList, timeoutMs)
@@ -1088,6 +1594,29 @@ class PlatformAccountChecker {
       return 0
     }
     return Number.isFinite(code) ? code : -1
+  }
+
+          async checkXiaohongshuhome(cookies                      , timeoutMs        )                  {
+    const response = await fetch('https://edith.xiaohongshu.com/api/sns/web/v2/user/me', {
+      method: 'GET',
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: {
+        Cookie: this.buildCookieHeader(cookies),
+        Referer: 'https://www.xiaohongshu.com/',
+        Origin: 'https://www.xiaohongshu.com'
+      }
+    })
+    if (response.status === 401) return 0
+    if (!response.ok) return -1
+    const json          = await response.json().catch(() => null)
+    if (!json || typeof json !== 'object' || Array.isArray(json)) return -1
+    const result = json
+    const data = result.data && typeof result.data === 'object' && !Array.isArray(result.data)
+      ? result.data
+      : {}
+    if (Number(result.code ?? result.result) === 0 && (data.user_id || data.userId)) return 1
+    if (Number(result.code ?? result.result) === -100) return 0
+    return -1
   }
 
   /**
@@ -1402,7 +1931,7 @@ class PlatformAccountChecker {
          resolveServiceModule()      {
     try {
       // @ts-ignore
-      return typeof require === 'function' ? require('@yixiaoer/platform-service') : null
+      return typeof require === 'function' ? require('../reference/account-facade.ts') : null
     } catch {
       return null
     }
@@ -1411,8 +1940,8 @@ class PlatformAccountChecker {
 
 const platformAccountChecker = new PlatformAccountChecker()
 
-async function checkAccountAlive(input                        )                              {
-  return platformAccountChecker.checkAccountAlive(input)
+async function checkAccountAlive(input                        , readAccountInfo                        )                              {
+  return platformAccountChecker.checkAccountAlive(input, readAccountInfo)
 }
 
 if (typeof module === 'object' && module.exports) {
@@ -1422,35 +1951,102 @@ if (typeof module === 'object' && module.exports) {
     checkAccountAlive
   }
 }
-; return checkAccountAlive })()
-  function loggedIn (platform, response) { return Boolean(accountAdapters[platform]?.identity(response) || detectors[platform]?.(response?.data || response)) }
-  async function run ({ desktop, task, tabId, signal, rpa, onProgress = () => {} }) {
+; return input => checkAccountAlive(input, getAccountInfo) })()
+  function loggedIn(platform, response) {
+    return Boolean(accountAdapters[platform]?.identity(response) || detectors[platform]?.(response?.data || response))
+  }
+  function hasPublishCredentials(platform, storage) {
+    return accountAdapters[platform]?.hasPublishCredentials?.(storage) === true
+  }
+  async function run({ desktop, task, tabId, signal, rpa, onProgress = () => {} }) {
+    if (
+      task.mode !== 'check' &&
+      task.platform.publishCredentialsTimeoutMs &&
+      !desktop.capabilities?.includes('session-publish-credentials-v1')
+    )
+      throw new Error('请更新客户端后使用抖音授权，当前客户端无法等待发布凭据。')
     if (task.platform.accountInfo && !desktop.getAccountInfo) throw new Error('请升级客户端后使用账号信息核验授权。')
-    if (task.platform.documentPaths?.length && !desktop.capabilities?.includes('session-document-v1')) throw new Error('请升级客户端后使用微博或微信公众号授权。')
+    if (task.platform.documentPaths?.length && !desktop.capabilities?.includes('session-document-v1'))
+      throw new Error('请升级客户端后使用此平台授权。')
     if (!desktop.observeSession) throw new Error('客户端版本过低，请更新客户端以使用账号授权。')
     if (signal?.aborted) throw new Error('已取消授权。')
-    const checked = result => { if (!result?.ok) throw new Error(result?.error || '客户端操作未完成。'); return result }
+    const checked = (result) => {
+      if (!result?.ok) throw new Error(result?.error || '客户端操作未完成。')
+      return result
+    }
     onProgress('正在准备平台登录状态观察…')
-    const observer = checked(await desktop.observeSession({ tabId, origins: task.platform.origins, paths: task.platform.responsePaths || [task.platform.responsePath], documentPaths: task.platform.documentPaths || [], metadataOnly: Boolean(task.platform.accountInfo && task.platform.key !== 'wechat'), storageKeys: task.platform.storageKeys, publicKey: task.publicKey, operationId: task.id }))
-    let cursor = 0; let identity = null; let detected = false; let detectedAt = 0; let prepared = false; let accountInfoTriggered = ['bilibili', 'baijiahao', 'toutiaohao', 'zhihu', 'qiehao', 'souhuhao', 'wangyihao'].includes(task.platform.key); let lastAccountInfoAt = 0; let accountMessage = ''; let identityFromWechatDocument = false; let identityRefreshTriggered = false; let nextWechatIdentityRefreshAt = Date.now() + 12000
+    const useObservedIdentity = task.platform.useObservedIdentity === true
+    const observer = checked(
+      await desktop.observeSession({
+        tabId,
+        origins: task.platform.origins,
+        paths: task.platform.responsePaths || [task.platform.responsePath],
+        documentPaths: task.platform.documentPaths || [],
+        metadataOnly: Boolean(task.platform.accountInfo && task.platform.key !== 'wechat' && !useObservedIdentity),
+        storageKeys: task.platform.storageKeys,
+        publicKey: task.publicKey,
+        operationId: task.id
+      })
+    )
+    let transition = task.platform.authorizationTransition
+    let cursor = 0
+    let identity = null
+    let detected = false
+    let detectedAt = 0
+    let accountInfoTriggered =
+      Boolean(transition) || useObservedIdentity ||
+      [
+        'xiaohongshuhome',
+        'x',
+        'bilibili',
+        'baijiahao',
+        'toutiaohao',
+        'zhihu',
+        'qiehao',
+        'souhuhao',
+        'wangyihao'
+      ].includes(task.platform.key)
+    let lastAccountInfoAt = 0
+    let accountMessage = ''
+    let identityFromWechatDocument = false
+    let identityRefreshTriggered = false
+    let nextWechatIdentityRefreshAt = Date.now() + 12000
     try {
       if (signal?.aborted) throw new Error('已取消授权。')
       onProgress('正在打开平台登录页…')
       checked(await desktop.navigate({ id: tabId, url: task.platform.url }))
       while (Date.now() < task.expiresAt) {
-        if (!task.platform.accountInfo && desktop.refreshIdentity && task.platform.identityRequest) await desktop.refreshIdentity()
+        if (!task.platform.accountInfo && desktop.refreshIdentity && task.platform.identityRequest)
+          await desktop.refreshIdentity()
         if (signal?.aborted) throw new Error('已取消授权。')
-        const state = checked(await desktop.readSession({ id: observer.id, cursor })); cursor = state.cursor
+        const state = checked(await desktop.readSession({ id: observer.id, cursor }))
+        cursor = state.cursor
         for (const response of state.responses) {
-          if (task.mode === 'check' && rpa?.expired(task.platform.key, response.body, response.status)) { const { ok, ...envelope } = checked(await desktop.captureSession({ id: observer.id, outcome: 'invalid' })); return envelope }
+          if (transition) continue
+          if (
+            task.mode === 'check' &&
+            !useObservedIdentity &&
+            rpa?.expired(task.platform.key, response.body, response.status)
+          ) {
+            const { ok, ...envelope } = checked(await desktop.captureSession({ id: observer.id, outcome: 'invalid' }))
+            return envelope
+          }
           const responsePath = new URL(response.url).pathname
-          const matched = task.platform.origins.includes(new URL(response.url).origin) && ((task.platform.responsePaths || [task.platform.responsePath]).some(part => task.platform.key === 'bilibili' ? responsePath === part : responsePath.includes(part)) || task.platform.documentPaths?.includes(responsePath))
+          const matched =
+            task.platform.origins.includes(new URL(response.url).origin) &&
+            ((task.platform.responsePaths || [task.platform.responsePath]).some((part) =>
+              task.platform.key === 'bilibili' ? responsePath === part : responsePath.includes(part)
+            ) ||
+              task.platform.documentPaths?.includes(responsePath))
           if (matched && response.status >= 200 && response.status < 300) {
             if (task.platform.key === 'wechat') {
               if (task.platform.documentPaths?.includes(responsePath)) {
                 const pageIdentity = rpa?.identity(task.platform.key, response.body)
                 if (pageIdentity?.platformUserId) {
-                  identity = pageIdentity; detected = true; detectedAt = Date.now(); identityFromWechatDocument = true
+                  identity = pageIdentity
+                  detected = true
+                  detectedAt = Date.now()
+                  identityFromWechatDocument = true
                 }
               }
               if (rpa?.authorizationSignal?.(task.platform.key, response.body, response.url)) {
@@ -1461,56 +2057,138 @@ if (typeof module === 'object' && module.exports) {
                   await desktop.refreshIdentity()
                 }
               }
+            } else if (useObservedIdentity) {
+              const observed = rpa?.identity(task.platform.key, response.body, response.url)
+              if (observed?.platformUserId) {
+                identity = observed
+                detected = true
+                detectedAt = Date.now()
+              } else if (rpa?.expired(task.platform.key, response.body, response.status)) {
+                identity = null
+                detected = false
+              }
             } else if (task.platform.accountInfo) accountInfoTriggered = true
-            else if (!detected) { identity = rpa?.identity(task.platform.key, response.body, response.url); detected = Boolean(identity); detectedAt = Date.now() }
+            else if (!detected) {
+              identity = rpa?.identity(task.platform.key, response.body, response.url)
+              detected = Boolean(identity)
+              detectedAt = Date.now()
+            }
           }
         }
         if (task.platform.accountInfo && accountInfoTriggered && !detected && Date.now() - lastAccountInfoAt >= 3000) {
           lastAccountInfoAt = Date.now()
-          const account = await desktop.getAccountInfo({ id: observer.id })
+          if (useObservedIdentity && task.platform.identityRequest) {
+            try {
+              await desktop.refreshIdentity?.()
+            } catch {
+              /* 页面跳转期间继续由当前会话核验。 */
+            }
+          }
+          if (signal?.aborted) throw new Error('已取消授权。')
+          const account = await desktop.getAccountInfo({ id: observer.id, ...(transition ? { platformKey: transition.platformKey } : {}) })
           if (signal?.aborted) throw new Error('已取消授权。')
           accountMessage = account.error || ''
-          if (task.mode === 'check' && account.code === 'AUTH_EXPIRED') { const { ok, ...envelope } = checked(await desktop.captureSession({ id: observer.id, outcome: 'invalid' })); return envelope }
-          if (account.ok && account.identity?.platformUserId) { identity = account.identity; detected = true; detectedAt = Date.now() }
+          if (task.mode === 'check' && account.code === 'AUTH_EXPIRED') {
+            const { ok, ...envelope } = checked(await desktop.captureSession({ id: observer.id, outcome: 'invalid' }))
+            return envelope
+          }
+          if (account.ok && account.identity?.platformUserId) {
+            if (transition) {
+              const nextUrl = transition.nextUrl
+              transition = null
+              task.platform.url = nextUrl
+              accountInfoTriggered = true
+              lastAccountInfoAt = 0
+              checked(await desktop.navigate({ id: tabId, url: nextUrl }))
+              continue
+            }
+            identity = account.identity
+            detected = true
+            detectedAt = Date.now()
+          }
         }
-        if (task.platform.key === 'wechat' && desktop.refreshIdentity && task.platform.identityRequest && !detected && Date.now() >= nextWechatIdentityRefreshAt) {
+        if (
+          task.platform.key === 'wechat' &&
+          desktop.refreshIdentity &&
+          task.platform.identityRequest &&
+          !detected &&
+          Date.now() >= nextWechatIdentityRefreshAt
+        ) {
           nextWechatIdentityRefreshAt = Date.now() + 30000
           onProgress('正在通过公众号当前会话确认登录状态…')
           await desktop.refreshIdentity()
         }
-        if (detected && task.platform.key === 'douyin' && !prepared) {
-          prepared = true
-          checked(await desktop.navigate({ id: tabId, url: 'https://creator.douyin.com/creator-micro/certification' }))
-          continue
-        }
         const keys = Object.values(state.storageKeys).flat()
-        const ready = task.platform.key === 'xiaohongshu' ? keys.includes('b1') : task.platform.key === 'douyin' ? ['security-sdk/s_sdk_cert_key', 'security-sdk/s_sdk_sign_data_key/web_protect'].every(key => keys.includes(key)) : true
+        const ready =
+          task.platform.key === 'xiaohongshu'
+            ? Boolean(state.storageKeys['https://creator.xiaohongshu.com']?.includes('b1'))
+            : task.platform.key === 'xiaohongshuhome' ? keys.includes('b1')
+            : (task.platform.requiredStorageKeys || []).every((key) =>
+                state.storageKeys[new URL(task.platform.url).origin]?.includes(key)
+              )
         // 视频号参考流程需要等待登录后的 Cookie 落盘，等待结束仍须服务端核验身份。
         if (detected && ready && Date.now() - detectedAt >= (task.platform.settleMs || 0)) {
           if (signal?.aborted) throw new Error('已取消授权。')
           onProgress('正在核验账号身份…')
-          if (task.platform.accountInfo) {
-            const account = await desktop.getAccountInfo({ id: observer.id })
+          if (task.platform.accountInfo && !useObservedIdentity) {
+            const account = await desktop.getAccountInfo({ id: observer.id, ...(transition ? { platformKey: transition.platformKey } : {}) })
             if (signal?.aborted) throw new Error('已取消授权。')
-            if (task.mode === 'check' && account.code === 'AUTH_EXPIRED') { const { ok, ...envelope } = checked(await desktop.captureSession({ id: observer.id, outcome: 'invalid' })); return envelope }
+            if (task.mode === 'check' && account.code === 'AUTH_EXPIRED') {
+              const { ok, ...envelope } = checked(await desktop.captureSession({ id: observer.id, outcome: 'invalid' }))
+              return envelope
+            }
             if (account.ok && account.identity?.platformUserId) {
-              if (identityFromWechatDocument && task.platform.key === 'wechat' && account.identity.platformUserId !== identity.platformUserId) throw new Error('公众号官方登录页与会话核验身份不一致，已停止授权。')
+              if (
+                identityFromWechatDocument &&
+                task.platform.key === 'wechat' &&
+                account.identity.platformUserId !== identity.platformUserId
+              )
+                throw new Error('公众号官方登录页与会话核验身份不一致，已停止授权。')
               identity = account.identity
-            } else if (task.platform.key === 'wechat' && identityFromWechatDocument) accountMessage = account.error || ''
-            else { detected = false; accountMessage = account.error || ''; continue }
+            } else if (task.platform.key === 'wechat' && identityFromWechatDocument)
+              accountMessage = account.error || ''
+            else {
+              detected = false
+              accountMessage = account.error || ''
+              continue
+            }
           }
+          if (task.mode !== 'check' && task.platform.publishCredentialsTimeoutMs)
+            onProgress('已核验抖音账号，正在等待发布凭据…')
           const result = checked(await desktop.captureSession({ id: observer.id, identity }))
           const { ok, ...envelope } = result
           return envelope
         }
         const unreadable = !detected && state.diagnostics?.failedResponses > 0 && !state.diagnostics?.parsedResponses
-        onProgress(accountMessage || (unreadable ? '已发现平台登录接口，但响应读取未完成。可返回授权页点击“重试保存”，保留当前登录状态重新采集。' : detected ? '已登录，正在等待平台会话数据完整…' : '请在平台窗口中扫码或登录…'))
-        await new Promise(resolve => setTimeout(resolve, 1500))
+        onProgress(
+          accountMessage ||
+            (unreadable
+              ? '已发现平台登录接口，但响应读取未完成。可返回授权页点击“重试保存”，保留当前登录状态重新采集。'
+              : detected
+                ? '已登录，正在等待平台会话数据完整…'
+                : '请在平台窗口中扫码或登录…')
+        )
+        await new Promise((resolve) => setTimeout(resolve, 1500))
       }
       throw new Error('授权已超时，请重新开始。')
-    } finally { try { await desktop.closeSession({ id: observer.id }) } catch { /* 页面销毁时关闭桥接可能已不可用，保留原始任务结果。 */ } }
+    } finally {
+      try {
+        await desktop.closeSession({ id: observer.id })
+      } catch {
+        /* 页面销毁时关闭桥接可能已不可用，保留原始任务结果。 */
+      }
+    }
   }
-  const api = Object.freeze({ version, run, loggedIn, catalog, getAccountInfo, checkAccountAlive })
+  const api = Object.freeze({
+    version,
+    run,
+    loggedIn,
+    catalog,
+    getAccountInfo,
+    resolveAuthorizationPlatform,
+    checkAccountAlive,
+    hasPublishCredentials
+  })
   if (typeof module === 'object' && module.exports) module.exports = api
   if (typeof window === 'object') window.MediaPlatform = api
 })()

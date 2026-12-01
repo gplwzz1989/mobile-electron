@@ -153,6 +153,7 @@ bridge.rpc.handle('getAccountInfo', async (params) => {
     }
     const result = await runtime.getAccountInfo({
       platformKey: plat,
+      authorizationEntry: typeof params.authorizationEntry === 'string' ? params.authorizationEntry : undefined,
       cookies: Array.isArray(params.cookies) ? params.cookies : [],
       storage: (params.storage && typeof params.storage === 'object') ? params.storage : {},
       url: typeof params.url === 'string' ? params.url : undefined

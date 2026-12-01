@@ -1051,6 +1051,7 @@ public class MainActivity extends AppCompatActivity {
                     org.json.JSONObject rpcParams = new org.json.JSONObject();
                     try {
                         rpcParams.put("platformKey", finalPlatformKey);
+                        if (page.authConfig != null) rpcParams.put("authorizationEntry", page.authConfig.optString("authorizationEntry", ""));
                         rpcParams.put("cookies", cookiesArr);
                         rpcParams.put("storage", storageObj);
                         if (!TextUtils.isEmpty(currentUrl)) {
@@ -1068,6 +1069,16 @@ public class MainActivity extends AppCompatActivity {
                             String avatarUrl = identityData != null ? identityData.optString("avatar", "") : "";
 
                             runOnUiThread(() -> {
+                                // 由能力包返回后续授权地址，原生层只负责在同一隔离窗口执行导航。
+                                String nextUrl = rpcResult != null ? rpcResult.optString("navigateTo", "") : "";
+                                if (!TextUtils.isEmpty(nextUrl) && entry != null && page.webView != null) {
+                                    try {
+                                        java.net.URI target = java.net.URI.create(nextUrl);
+                                        String targetOrigin = target.getScheme() + "://" + target.getHost();
+                                        if (entry.origins.contains(targetOrigin)) page.webView.loadUrl(nextUrl);
+                                    } catch (IllegalArgumentException ignored) {}
+                                    return;
+                                }
                                 // 强阻断红线：未取得平台官方真实身份标识，坚决按授权未完成阻断，绝不伪造假数据
                                 if (TextUtils.isEmpty(uid)) {
                                     String errMsg = rpcResult != null ? rpcResult.optString("error", "") : "";

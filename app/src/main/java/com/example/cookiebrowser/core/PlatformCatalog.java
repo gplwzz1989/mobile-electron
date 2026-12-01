@@ -28,6 +28,8 @@ public class PlatformCatalog {
         public final String code;
         public final String name;
         public final String url;
+        public final JSONObject definition;
+        public final JSONObject authorizationEntries;
         public final List<String> origins;
         public final List<String> responsePaths;
         public final List<String> documentPaths;
@@ -35,7 +37,22 @@ public class PlatformCatalog {
         public final boolean accountInfo;
         public final long settleMs;
 
+        public Entry forAuthorization(String entryKey) {
+            if (authorizationEntries == null || TextUtils.isEmpty(entryKey)) return this;
+            JSONObject entry = authorizationEntries.optJSONObject(entryKey);
+            if (entry == null) throw new IllegalArgumentException("授权入口无效，请重新选择。");
+            try {
+                JSONObject selected = new JSONObject(definition.toString());
+                selected.put("url", entry.getString("url"));
+                return new Entry(selected);
+            } catch (org.json.JSONException error) {
+                throw new IllegalArgumentException("平台授权入口配置无效。");
+            }
+        }
+
         public Entry(JSONObject json) {
+            this.definition = json;
+            this.authorizationEntries = json.optJSONObject("authorizationEntries");
             this.key = json.optString("key", "").trim();
             this.code = json.optString("code", "").trim();
             this.name = json.optString("name", "").trim();
