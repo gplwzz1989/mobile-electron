@@ -90,6 +90,7 @@ class MediaPublishHost {
         const core = require(this.packageFile(manifest));
         if (core.apiVersion !== manifest.apiVersion || core.packageVersion !== manifest.version || typeof core.createMediaPlatform !== 'function') continue;
         const service = core.createMediaPlatform({
+          inputCapabilities: ['video-vertical-cover-v1'],
           state: { mode: 'file', directory: path.join(this.directory, 'state'), encryptionKey: Buffer.from(this.key, 'hex') },
           onInteractionAvailable: this.onInteractionAvailable,
           onEvent: event => this.receive(event)
@@ -211,7 +212,7 @@ class MediaPublishHost {
       if ((action === 'cancel' || action === 'resume') && !this.jobs.has(input.jobId)) return replyError('PERMISSION_DENIED', '此发布任务不属于当前客户端。');
       const reply = this.reply(await this.service[actions[action]](input));
       if (reply.ok && action === 'capabilities') {
-        reply.data = { ...reply.data, clientId: this.clientId, clientCapabilities: ['media-publish-video-input-v1', 'media-publish-local-file-v1', 'media-publish-article-v1'], runtime: this.manifest };
+        reply.data = { ...reply.data, clientId: this.clientId, clientCapabilities: ['media-publish-video-input-v1', 'media-publish-vertical-cover-v1', 'media-publish-local-file-v1', 'media-publish-article-v1'], runtime: this.manifest };
       }
       return reply;
     } catch {
@@ -342,7 +343,7 @@ class MediaPublishHost {
       if (typeof item?.dispatchId !== 'string' || !item.dispatchId || typeof task?.taskId !== 'string' || !task.taskId) return replyError('INVALID_ARGUMENT', '发布指令缺少任务标识。');
       if (task.contentType !== 'dynamic' && task.contentType !== 'video' && task.contentType !== 'article') return replyError('CONTENT_TYPE_UNSUPPORTED', '移动端暂不支持此发布类型。');
       const assets = task.contentType === 'video'
-        ? [task.content?.video, task.content?.covers?.primary, ...(task.content?.covers?.horizontal ? [task.content.covers.horizontal] : [])]
+        ? [task.content?.video, task.content?.covers?.primary, ...(task.content?.covers?.horizontal ? [task.content.covers.horizontal] : []), ...(task.content?.covers?.vertical ? [task.content.covers.vertical] : [])]
         : task.contentType === 'article' ? (task.content?.covers?.images || []) : task.content?.images;
       if (!Array.isArray(assets) || !assets.every(asset => this.validSource(asset?.source))) return replyError('ASSET_INVALID', '素材未获客户端授权，请重新选择。');
       if (task.contentType === 'article' && !this.localSources.validArticle(task.content?.content)) return replyError('ASSET_INVALID', '正文包含未授权的本地素材，请重新选择。');

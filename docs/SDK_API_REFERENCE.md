@@ -1,5 +1,8 @@
 # @mobile-electron/core 前端 SDK 接口规范说明 (API Reference)
 
+视频发布的可选 `content.covers.vertical` 与主封面使用同一素材结构，必须通过现有本地素材放行或受信任源站校验。移动 Node 宿主校验该角色后在初始化时启用 `inputCapabilities: ['video-vertical-cover-v1']`，对首页返回 `media-publish-vertical-cover-v1`；网页不能传入或修改初始化权限。旧客户端加载新能力包时默认拒绝该字段，SaaS 提示更新。此变更不新增平台网络代码或原生接口，SDK 测试不等于真实设备及 iOS 发布验收。
+
+
 > **版本**：v2.0.0  
 > **包名**：`@mobile-electron/core`  
 > **UMD 全局对象**：`window.MobileElectron` / `window.mobileElectron`

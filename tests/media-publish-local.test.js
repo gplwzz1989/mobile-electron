@@ -28,3 +28,16 @@ test('发布宿主接收已放行文件及文章任务，拒绝未放行文件',
   task.content.content = '<img src="/data/private/secret.png">';
   assert.equal((await host.submit(input)).ok, false);
 });
+
+test('竖封面与视频、主封面同样校验本地授权，不能由新字段旁路读取', async () => {
+  const host = Object.create(MediaPublishHost.prototype);
+  host.localSources = new LocalPublishSources(); host.home = new URL('https://example.test/');
+  host.owners = new Map(); host.jobs = new Map(); host.persistOwners = () => {};
+  host.service = { submitPublish: async ({ tasks }) => ({ ok: true, data: { accepted: tasks.map(task => ({ taskId: task.taskId, jobId: task.taskId + '-job', state: 'queued' })), rejected: [] } }) };
+  const task = { taskId: 'vertical-test', contentType: 'video', content: { video: { source: { kind: 'url', url: 'https://example.test/video' } }, covers: { primary: { source: { kind: 'url', url: 'https://example.test/cover' } }, vertical: { source: { kind: 'file', path: __filename } } } } };
+  const input = { protocol: 'client-media/1', requestId: 'vertical-test', items: [{ dispatchId: 'vertical-dispatch', task }] };
+  assert.equal((await host.submit(input)).ok, false);
+  host.localSources.allow([__filename]); assert.equal((await host.submit(input)).ok, true);
+  task.content.covers.vertical.source = { kind: 'url', url: 'https://foreign.example/vertical' };
+  assert.equal((await host.submit(input)).ok, false);
+});
