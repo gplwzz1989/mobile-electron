@@ -27,7 +27,7 @@
     "build:apk:release": "node packages/cli/bin/mobile-electron.js build --release",
     "build:aab": "node packages/cli/bin/mobile-electron.js build --release --aab",
     "pack:all": "node scripts/pack-packages.js",
-    "test": "node tests/run-all.js"
+    "test": "node --test tests/media-publish-local.test.js && node tests/run-all.js"
   },
   "devDependencies": {
     "adm-zip": "^0.6.1"

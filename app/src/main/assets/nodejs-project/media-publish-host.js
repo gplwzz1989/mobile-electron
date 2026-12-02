@@ -4,6 +4,8 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const { LocalPublishSources } = require('./media-publish-local-sources');
+
 const maximumBytes = 16 * 1024 * 1024;
 const actions = {
   capabilities: 'getCapabilities',
@@ -24,6 +26,7 @@ class MediaPublishHost {
     this.home = new URL(homeUrl);
     this.directory = path.join(directory, crypto.createHash('sha256').update(this.home.origin).digest('hex'));
     this.onEvent = onEvent;
+    this.localSources = new LocalPublishSources();
     this.owners = new Map();
     this.jobs = new Map();
     this.ready = this.initialize().catch(err => {
@@ -180,6 +183,10 @@ class MediaPublishHost {
 
   async invoke(action, input) {
     try {
+      if (action === 'allowLocalMedia') {
+        this.localSources.allow(input.paths);
+        return { ok: true };
+      }
       if (action === 'interaction') {
         await this.ready;
         const api = this.service?.interaction;
@@ -202,10 +209,9 @@ class MediaPublishHost {
         return this.reply(result);
       }
       if ((action === 'cancel' || action === 'resume') && !this.jobs.has(input.jobId)) return replyError('PERMISSION_DENIED', '此发布任务不属于当前客户端。');
-      if ((action === 'capabilities' || action === 'options') && input.contentType === 'article') return replyError('CONTENT_TYPE_UNSUPPORTED', '移动端暂不支持文章发布，请使用桌面客户端。');
       const reply = this.reply(await this.service[actions[action]](input));
       if (reply.ok && action === 'capabilities') {
-        reply.data = { ...reply.data, clientId: this.clientId, clientCapabilities: ['media-publish-video-input-v1'], runtime: this.manifest };
+        reply.data = { ...reply.data, clientId: this.clientId, clientCapabilities: ['media-publish-video-input-v1', 'media-publish-local-file-v1', 'media-publish-article-v1'], runtime: this.manifest };
       }
       return reply;
     } catch {
@@ -334,11 +340,12 @@ class MediaPublishHost {
     for (const item of input.items) {
       const task = item?.task;
       if (typeof item?.dispatchId !== 'string' || !item.dispatchId || typeof task?.taskId !== 'string' || !task.taskId) return replyError('INVALID_ARGUMENT', '发布指令缺少任务标识。');
-      if (task.contentType !== 'dynamic' && task.contentType !== 'video') return replyError('CONTENT_TYPE_UNSUPPORTED', '移动端暂不支持此发布类型。');
+      if (task.contentType !== 'dynamic' && task.contentType !== 'video' && task.contentType !== 'article') return replyError('CONTENT_TYPE_UNSUPPORTED', '移动端暂不支持此发布类型。');
       const assets = task.contentType === 'video'
         ? [task.content?.video, task.content?.covers?.primary, ...(task.content?.covers?.horizontal ? [task.content.covers.horizontal] : [])]
-        : task.content?.images;
-      if (!Array.isArray(assets) || !assets.every(asset => this.validSource(asset?.source))) return replyError('ASSET_INVALID', '移动端发布需要当前工作空间的已上传素材。');
+        : task.contentType === 'article' ? (task.content?.covers?.images || []) : task.content?.images;
+      if (!Array.isArray(assets) || !assets.every(asset => this.validSource(asset?.source))) return replyError('ASSET_INVALID', '素材未获客户端授权，请重新选择。');
+      if (task.contentType === 'article' && !this.localSources.validArticle(task.content?.content)) return replyError('ASSET_INVALID', '正文包含未授权的本地素材，请重新选择。');
       const previous = this.owners.get(task.taskId) || additions.get(task.taskId);
       if (previous && (previous.dispatchId !== item.dispatchId || previous.origin !== this.home.origin)) return replyError('PERMISSION_DENIED', '发布任务已关联其他调用来源或执行批次。');
       if (!previous) additions.set(task.taskId, { taskId: task.taskId, dispatchId: item.dispatchId, origin: this.home.origin });
@@ -362,6 +369,7 @@ class MediaPublishHost {
   }
 
   validSource(source) {
+    if (source?.kind === 'file') return this.localSources.valid(source.path);
     if (source?.kind !== 'url' || source.headers !== undefined || typeof source.url !== 'string') return false;
     try {
       const url = new URL(source.url);

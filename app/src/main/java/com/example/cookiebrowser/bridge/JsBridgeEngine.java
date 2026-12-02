@@ -69,7 +69,7 @@ public class JsBridgeEngine {
         String scheme = home.getScheme();
         if (host == null || (!"https".equals(scheme) && !"http".equals(scheme))) return;
         String origin = scheme + "://" + home.getEncodedAuthority();
-        MediaPublishPlugin plugin = new MediaPublishPlugin();
+        MediaPublishPlugin plugin = new MediaPublishPlugin(homeView.getContext());
         // WebMessageListener 提供真实来源与主框架标识，通用 AndroidBridge 不受理发布指令。
         WebViewCompat.addWebMessageListener(homeView, MEDIA_PUBLISH_CHANNEL, Collections.singleton(origin),
                 (view, message, sourceOrigin, isMainFrame, reply) -> {
