@@ -2,6 +2,13 @@ plugins {
     id 'com.android.application'
 }
 
+// 直接使用 Gradle 构建时也同步授权能力，避免绕过多环境打包入口后携带旧脚本。
+tasks.register('syncPlatformRuntime', Exec) {
+    workingDir rootProject.projectDir
+    commandLine 'node', '--experimental-strip-types', rootProject.file('scripts/sync-platform-runtime.ts').absolutePath
+}
+tasks.named('preBuild').configure { dependsOn 'syncPlatformRuntime' }
+
 // 动态检索数字签名配置文件 (优先级: 根目录 key.properties > app/key.properties)
 def keystorePropertiesFile = rootProject.file("key.properties")
 if (!keystorePropertiesFile.exists()) {

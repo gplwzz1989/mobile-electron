@@ -136,10 +136,10 @@ bridge.rpc.handle('checkAccountAlive', async (params) => {
       return result;
     }
     console.warn('[NodeRuntime] platformRuntime not available, returning safe fallback');
-    return { code: 0, msg: '账号授权有效', data: 1 };
+    return { code: -2, msg: '账号检测能力尚未就绪，请稍后重试。', data: -2 };
   } catch (err) {
     console.error(`[NodeRuntime] checkAccountAlive execution error for ${plat}:`, err);
-    return { code: -4, msg: err.message || '检测异常', data: -4 };
+    return { code: -4, msg: '账号检测未完成，请稍后重试。', data: -4 };
   }
 });
 

@@ -182,6 +182,8 @@ async function packageMobile(cliOptions = {}) {
   }
 
   const buildType = envConfig.buildType || (envName === 'dev' ? 'debug' : 'release');
+  // 打包前同步当前独立授权能力，避免 APK 固化旧检测与身份提取规则。
+  execSync('npm run sync:platform', { cwd: ROOT_DIR, stdio: 'inherit' });
   const outputDir = path.join(DIST_ROOT, envName);
 
   console.log('\n======================================================');

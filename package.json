@@ -4,6 +4,7 @@
   "private": true,
   "description": "Mobile browser base and container runtime for Android & iOS, complementary to electron.fingerprint",
   "scripts": {
+    "sync:platform": "node --experimental-strip-types scripts/sync-platform-runtime.ts",
     "package": "node scripts/package-mobile.js --env prod",
     "package:dev": "node scripts/package-mobile.js --env dev",
     "package:test": "node scripts/package-mobile.js --env test",

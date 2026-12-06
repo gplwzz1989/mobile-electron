@@ -1,6 +1,6 @@
 ;(function () {
   'use strict'
-  const version = '0.4.28'
+  const version = '0.4.55'
   // 发布脚本将各平台独立模块编译到此处，运行时不依赖 Node.js。
   const accountAdapters = (() => {
 
@@ -422,6 +422,7 @@ class KuaishouAccountAdapter                           {
     if (resultCode !== 1) return null
     const data = object(result.data || result)
     const core = object(data.coreUserInfo || data.user || data)
+    if (data.logined === false || core.logined === false) return null
     let id = text(core.userId) || text(core.user_id) || text(data.userId) || text(data.user_id) || text(result.userId)
     const name =
       text(core.userName) ||
@@ -443,10 +444,26 @@ class KuaishouAccountAdapter                           {
   }
   expired(response           , status        )          {
     if (status === 401) return true
-    const data = object(response)
+    let data = object(response)
+    if (typeof response === 'string') {
+      try {
+        data = object(JSON.parse(response)             )
+      } catch {
+        return false
+      }
+    }
     const result = Number(data.result ?? 0)
+    const inner = object(data.data)
     const msg = text(data.error_msg) || text(data.message)
-    return result === 109 || result === 100110000 || msg.includes('登录')
+    return (
+      result === 109 ||
+      result === -109 ||
+      result === 100110000 ||
+      data.logined === false ||
+      inner.logined === false ||
+      Boolean(text(data.loginUrl)) ||
+      msg.includes('登录')
+    )
   }
 }
 
@@ -473,7 +490,7 @@ class XiaohongshuAccountAdapter                           {
     const user = object(data.user || data)
     let id = text(user.userId) || text(user.user_id) || text(data.userId) || text(data.user_id)
     const name = text(user.nickname) || text(user.userName) || text(data.nickname) || text(data.userName) || id
-    let avatar = text(user.avatar) || text(user.image) || text(data.avatar) || text(data.image)
+    let avatar = text(user.userAvatar) || text(data.userAvatar) || text(user.avatar) || text(user.image) || text(data.avatar) || text(data.image)
     if (avatar.startsWith('//')) avatar = 'https:' + avatar
     if (!id || !name) return null
     return { platformUserId: id, name, avatar }
@@ -855,6 +872,12 @@ async function getAccountInfo(input                  )                          
         try {
           authData = JSON.parse(authResp.body)
         } catch {}
+        if (
+          authResp.status === 401 ||
+          (authResp.status >= 200 && authResp.status < 300 && accountAdapters.kuaishou.expired(authData, authResp.status))
+        ) {
+          return { ok: false, code: 'AUTH_EXPIRED', error: '快手登录已失效，请重新授权。' }
+        }
         identity =
           authResp.status >= 200 && authResp.status < 300
             ? accountAdapters.kuaishou.identity(authData, authResp.url)
@@ -1529,39 +1552,16 @@ class PlatformAccountChecker {
    */
           async checkKuaishou(cookies                      , timeoutMs        )                  {
     const cookieHeader = this.buildCookieHeader(cookies)
-    let webapiId = cookies.find(c => c.name === 'kuaishou.web.cp.api_ph')?.value
-    if (!webapiId) {
-      const match = /kuaishou\.web\.cp\.api_ph=([^;]+)/.exec(cookieHeader)
-      webapiId = match ? match[1] : 'ks_' + Math.random().toString(36).slice(2)
-    }
-
-    const response = await fetch('https://cp.kuaishou.com/rest/v2/creator/pc/authority/account/current', {
-      method: 'POST',
-      signal: AbortSignal.timeout(timeoutMs),
-      headers: {
-        'Content-Type': 'application/json;charset=UTF-8',
-        'X-Requested-With': 'XMLHttpRequest',
-        Referer: 'https://cp.kuaishou.com/profile',
-        Origin: 'https://cp.kuaishou.com',
-        Cookie: cookieHeader
-      },
-      body: JSON.stringify({ 'kuaishou.web.cp.api_ph': webapiId })
+    // 与参考 checkKuaiShouLogin / AccountService 一致，按换票响应判断有效性。
+    const url = `https://id.kuaishou.com/pass/kuaishou/login/passToken?callback=https%3A%2F%2Fcp.kuaishou.com%2Frest%2Finfra%2Fsts%3FfollowUrl%3Dhttps%253A%252F%252Fpassport.kuaishou.com%252Fpc%252Faccount%252FpassToken%252Fresult%253Fsuccessful%253Dtrue%2526id%253DSSO_1762256569046%2526for%253DpassTokenSuccess%26failUrl%3Dhttps%253A%252F%252Fpassport.kuaishou.com%252Fpc%252Faccount%252FpassToken%252Fresult%253Fsuccessful%253Dfalse%2526id%253DSSO_${Date.now()}%2526for%253DpassTokenSuccess%26setRootDomain%3Dtrue&__loginPage=https%3A%2F%2Fpassport.kuaishou.com%2Fpc%2Faccount%2FpassToken%2Fresult%3Fsuccessful%3Dfalse%26id%3DSSO_${Date.now()}%26for%3DpullTokenFail&sid=kuaishou.web.cp.api`;
+    const response = await fetch(url, {
+      method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(timeoutMs),
+      headers: { Cookie: cookieHeader, Referer: 'https://cp.kuaishou.com/profile', returnSetRootDomainLoginUrl: 'true' }
     })
-
-    if (response.status === 401) return 0
-    if (!response.ok) return -1
-
-    const json      = await response.json().catch(() => null)
-    if (!json) return -1
-    const result = Number(json.result)
-    const data = json.data
-    if (result === 1 && (data?.userId || (data?.userName && data?.logined !== false))) {
-      return 1
-    }
-    if (result === 109 || result === 100110000 || data?.logined === false || String(json.error_msg).includes('登录')) {
-      return 0
-    }
-    return Number.isFinite(result) ? result : -1
+    const result                                                                           = await response.json().catch(() => null)
+    if (!result) return -1
+    if (result.result === 100110000 || result.error_msg?.includes('登录')) return 0
+    return result.userId ? 1 : -1
   }
 
   /**
