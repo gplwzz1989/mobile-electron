@@ -943,7 +943,7 @@ public class MainActivity extends AppCompatActivity {
                 }
                 android.webkit.CookieManager cm = webViewPool.getCookieManager(page.profileName);
                 List<String> origins = CookieHelper.resolveRelatedOrigins(currentUrl, null);
-                org.json.JSONArray cookiesArr = CookieHelper.captureAuthorizationCookies(cm, origins, currentUrl);
+                org.json.JSONArray cookiesArr = CookieHelper.captureAuthorizationCookies(this, cm, page.profileName, origins, currentUrl);
 
                 Runnable dispatchPayload = () -> {
                     try {
@@ -1041,7 +1041,7 @@ public class MainActivity extends AppCompatActivity {
             }
 
             android.webkit.CookieManager cm = webViewPool.getCookieManager(page.profileName);
-            org.json.JSONArray cookiesArr = CookieHelper.captureAuthorizationCookies(cm, origins, currentUrl);
+            org.json.JSONArray cookiesArr = CookieHelper.captureAuthorizationCookies(this, cm, page.profileName, origins, currentUrl);
 
             if (page.webView != null) {
                 // 仅提取页面的 localStorage，不硬编码任何平台的 DOM 选择器

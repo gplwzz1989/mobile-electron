@@ -78,12 +78,9 @@ public class CookieHelper {
         return new ArrayList<>(result);
     }
 
-    /** 判断指定 Profile 是否需要恢复该版本的云端会话快照，避免旧快照覆盖本机已刷新的登录态。 */
+    /** 每次打开均恢复本次取得的云端会话，版本记录仅用于追踪，不跳过 Cookie 写入。 */
     public static boolean shouldRestoreSessionVersion(Context context, String profileName, long version) {
-        if (context == null || TextUtils.isEmpty(profileName) || version <= 0) return true;
-        android.content.SharedPreferences prefs = context.getSharedPreferences(PREFS_SESSION_VERSION, Context.MODE_PRIVATE);
-        long saved = prefs.getLong(profileName, 0L);
-        return saved <= 0L || version > saved;
+        return true;
     }
 
     /** 记录指定 Profile 已恢复或本机已保存的会话版本号。 */
@@ -104,17 +101,30 @@ public class CookieHelper {
         prefs.edit().putLong(profileName, current + 1L).apply();
     }
 
-    /** 只从当前隔离会话读取授权来源的 Cookie，保留 WebView 返回的真实域和属性。 */
-    public static JSONArray captureAuthorizationCookies(CookieManager manager, List<String> origins, String pageUrl)
+    /** 全量读取当前隔离会话的 Cookie，保留登录跳转到其他域时写入的真实凭据。 */
+    public static JSONArray captureAuthorizationCookies(Context context, CookieManager manager, String profileName, List<String> origins, String pageUrl)
             throws JSONException {
         manager.flush();
         Map<String, JSONObject> captured = new LinkedHashMap<>();
+        List<CookieItem> allCookies = readAllCookiesFromDatabase(context, profileName, null);
+        java.util.LinkedHashSet<String> allUrls = new java.util.LinkedHashSet<>(origins);
+        for (CookieItem item : allCookies) {
+            if (TextUtils.isEmpty(item.name) || TextUtils.isEmpty(item.domain)) continue;
+            JSONObject cookie = item.toJson();
+            cookie.remove("expires");
+            cookie.put("hostOnly", !item.domain.startsWith("."));
+            if (item.expires > 0) cookie.put("expirationDate", item.expires);
+            String sameSite = item.sameSite.toLowerCase(Locale.ROOT);
+            cookie.put("sameSite", "none".equals(sameSite) ? "no_restriction" : sameSite);
+            captured.put(item.domain + "\n" + item.path + "\n" + item.name, cookie);
+            String host = item.domain.startsWith(".") ? item.domain.substring(1) : item.domain;
+            allUrls.add("https://" + host + item.path);
+        }
         boolean hasAttributes = WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO);
-        List<String> urls = new ArrayList<>(origins);
+        List<String> urls = new ArrayList<>(allUrls);
         if (hasAttributes && !TextUtils.isEmpty(pageUrl)) {
             Uri page = Uri.parse(pageUrl);
-            String pageOrigin = page.getScheme() + "://" + page.getEncodedAuthority();
-            if (origins.contains(pageOrigin)) urls.add(page.buildUpon().clearQuery().fragment(null).build().toString());
+            urls.add(page.buildUpon().clearQuery().fragment(null).build().toString());
         }
         for (String origin : urls) {
             Uri url = Uri.parse(origin);
@@ -124,8 +134,8 @@ public class CookieHelper {
                 for (String cookie : CookieManagerCompat.getCookieInfo(manager, origin)) {
                     addAuthorizationCookie(captured, host, cookie, true);
                 }
-            } else {
-                // 旧版 WebView 仅能提供当前 URL 的键值对，按精确主机隔离，不能推断共享域。
+            } else if (allCookies.isEmpty()) {
+                // 旧版 WebView 无法提供属性时优先使用已落盘的真实域；数据库不可读时才按精确主机采集。
                 String header = manager.getCookie(origin);
                 if (header != null) for (String cookie : header.split(";")) {
                     addAuthorizationCookie(captured, host, cookie, false);
@@ -176,20 +186,9 @@ public class CookieHelper {
         captured.put(domain + "\n" + path + "\n" + name, cookie);
     }
 
-    /** 从已校验来源恢复 Cookie，由原始 Domain 决定是否允许子域访问。 */
+    /** 全量恢复当前隔离会话的 Cookie，由原始 Domain 决定是否允许子域访问。 */
     public static void restoreAuthorizationCookies(CookieManager manager, JSONArray cookies,
             JSONArray origins, String entryUrl) {
-        List<String> allowedHosts = new ArrayList<>();
-        if (origins != null) {
-            for (int i = 0; i < origins.length(); i++) {
-                String host = Uri.parse(origins.optString(i)).getHost();
-                if (!TextUtils.isEmpty(host)) allowedHosts.add(host.toLowerCase(Locale.ROOT));
-            }
-        }
-        if (allowedHosts.isEmpty() && !TextUtils.isEmpty(entryUrl)) {
-            String host = Uri.parse(entryUrl).getHost();
-            if (!TextUtils.isEmpty(host)) allowedHosts.add(host.toLowerCase(Locale.ROOT));
-        }
         SimpleDateFormat expiresFormat = new SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.US);
         expiresFormat.setTimeZone(TimeZone.getTimeZone("GMT"));
         for (int i = 0; i < cookies.length(); i++) {
@@ -204,15 +203,6 @@ public class CookieHelper {
             if (name.isEmpty() || name.matches(".*[\\s=,].*") || UNSAFE_COOKIE_ATTRIBUTE.matcher(name).find() ||
                     UNSAFE_COOKIE_ATTRIBUTE.matcher(value).find() || UNSAFE_COOKIE_ATTRIBUTE.matcher(path).find() ||
                     !host.matches("[a-z0-9-]+(?:\\.[a-z0-9-]+)*") || !path.startsWith("/")) continue;
-            boolean allowed = false;
-            for (String originHost : allowedHosts) {
-                if (originHost.equals(host) || (shared && originHost.endsWith("." + host))) {
-                    allowed = true;
-                    break;
-                }
-            }
-            if (!allowed) continue;
-
             double expirationDate = cookie.optDouble("expirationDate", 0);
             if (expirationDate > 0 && expirationDate * 1000 <= System.currentTimeMillis()) continue;
             StringBuilder header = new StringBuilder(name).append('=').append(value).append("; Path=").append(path);
@@ -359,6 +349,27 @@ public class CookieHelper {
             }
         } else {
             String clean = profileName.trim();
+            // Chromium 将真实分区目录记录在 pref_store 的 profile.list 中，目录名不等于业务名称。
+            File preferences = new File(appWebviewDir, "pref_store");
+            if (preferences.isFile() && preferences.length() <= 4 * 1024 * 1024) {
+                try (InputStream input = new FileInputStream(preferences);
+                     java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream()) {
+                    byte[] buffer = new byte[8192]; int count;
+                    while ((count = input.read(buffer)) != -1) bytes.write(buffer, 0, count);
+                    JSONObject profile = new JSONObject(bytes.toString("UTF-8")).optJSONObject("profile");
+                    JSONArray entries = profile == null ? null : profile.optJSONArray("list");
+                    for (int i = 0; entries != null && i < entries.length(); i++) {
+                        JSONObject entry = entries.optJSONObject(i);
+                        if (entry == null || !clean.equals(entry.optString("name"))) continue;
+                        File directory = new File(appWebviewDir, entry.optString("path")).getCanonicalFile();
+                        if (!appWebviewDir.getCanonicalFile().equals(directory.getParentFile())) continue;
+                        for (String relative : new String[] { "Cookies", "Network/Cookies" }) {
+                            File database = new File(directory, relative);
+                            if (database.isFile()) return database;
+                        }
+                    }
+                } catch (Exception ignored) { /* 配置未落盘时仅尝试当前分区的精确路径。 */ }
+            }
             File[] candidates = new File[] {
                 new File(appWebviewDir, "Profile_" + clean + "/Cookies"),
                 new File(appWebviewDir, "Profile " + clean + "/Cookies"),
@@ -370,25 +381,8 @@ public class CookieHelper {
                 if (f.exists() && f.isFile()) return f;
             }
 
-            // 模糊扫描匹配含有 profile 名字的子目录
-            File[] subDirs = appWebviewDir.listFiles();
-            if (subDirs != null) {
-                for (File sub : subDirs) {
-                    if (sub.isDirectory() && sub.getName().toLowerCase().contains(clean.toLowerCase())) {
-                        File f1 = new File(sub, "Cookies");
-                        if (f1.exists() && f1.isFile()) return f1;
-                        File f2 = new File(sub, "Network/Cookies");
-                        if (f2.exists() && f2.isFile()) return f2;
-                    }
-                }
-            }
+            // 命名分区只接受精确路径，禁止模糊匹配或回退到默认分区而串用其他账号。
         }
-
-        // 默认兜底
-        File fallback = new File(appWebviewDir, "Default/Cookies");
-        if (fallback.exists()) return fallback;
-        File fallback2 = new File(appWebviewDir, "Cookies");
-        if (fallback2.exists()) return fallback2;
 
         return null;
     }

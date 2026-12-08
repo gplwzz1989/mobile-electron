@@ -159,21 +159,9 @@ public class PagePlugin: IBridgePlugin {
                 return
             }
 
-            let isGetAll = (action == "getAllCookies") || (params["all"] as? Bool ?? false)
-            let host = page.webView.url?.host?.lowercased()
 
             page.dataStore.httpCookieStore.getAllCookies { cookies in
-                let matched: [HTTPCookie]
-                if isGetAll || host == nil {
-                    matched = cookies
-                } else {
-                    let h = host!
-                    matched = cookies.filter { c in
-                        var cd = c.domain.lowercased()
-                        if cd.hasPrefix(".") { cd.removeFirst() }
-                        return h == cd || h.hasSuffix("." + cd) || cd.hasSuffix("." + h)
-                    }
-                }
+                let matched = cookies
 
                 let details: [[String: Any]] = matched.map { c in
                     var dict: [String: Any] = [
@@ -382,19 +370,9 @@ public class PagePlugin: IBridgePlugin {
             let profileName = page.profileName
             let cookieStore = page.dataStore.httpCookieStore
             let pageUrl = page.webView.url?.absoluteString ?? ""
-            let host = page.webView.url?.host?.lowercased()
 
             cookieStore.getAllCookies { cookies in
-                let matched: [HTTPCookie]
-                if let h = host {
-                    matched = cookies.filter { c in
-                        var cd = c.domain.lowercased()
-                        if cd.hasPrefix(".") { cd.removeFirst() }
-                        return h == cd || h.hasSuffix("." + cd) || cd.hasSuffix("." + h)
-                    }
-                } else {
-                    matched = cookies
-                }
+                let matched = cookies
 
                 let cookieDetails: [[String: Any]] = matched.map { c in
                     var dict: [String: Any] = [

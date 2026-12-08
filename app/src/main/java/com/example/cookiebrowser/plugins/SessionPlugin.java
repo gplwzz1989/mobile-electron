@@ -172,7 +172,7 @@ public class SessionPlugin implements IBridgePlugin {
                 mainHandler.post(() -> {
                     try {
                         CookieManager cm = webViewPool.getCookieManager(profileName);
-                        JSONArray cookiesArr = CookieHelper.captureAuthorizationCookies(cm, job.origins, page.webView.getUrl());
+                        JSONArray cookiesArr = CookieHelper.captureAuthorizationCookies(webViewPool.getContext(), cm, page.profileName, job.origins, page.webView.getUrl());
 
                         // 如果目标 WebView 活跃，抓取当前 LocalStorage
                         captureStorage(page.webView, job.origins,

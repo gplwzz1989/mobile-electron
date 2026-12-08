@@ -15,7 +15,7 @@
     "code": "KuaiShou",
     "name": "快手",
     "url": "https://cp.kuaishou.com",
-    "origins": ["https://cp.kuaishou.com"],
+    "origins": ["https://cp.kuaishou.com", "https://id.kuaishou.com"],
     "responsePath": "/rest/cp/creator/pc/home/userInfo",
     "storageKeys": [],
     "responsePaths": [

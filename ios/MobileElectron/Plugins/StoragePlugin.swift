@@ -187,19 +187,9 @@ public class StoragePlugin: IBridgePlugin {
             let dataStore = webViewPool.getOrCreateDataStore(profileName: profileName)
             let cookieStore = dataStore.httpCookieStore
             let pageUrl = page.webView.url?.absoluteString ?? ""
-            let host = page.webView.url?.host?.lowercased()
 
             cookieStore.getAllCookies { cookies in
-                let matched: [HTTPCookie]
-                if let h = host {
-                    matched = cookies.filter { c in
-                        var cd = c.domain.lowercased()
-                        if cd.hasPrefix(".") { cd.removeFirst() }
-                        return h == cd || h.hasSuffix("." + cd) || cd.hasSuffix("." + h)
-                    }
-                } else {
-                    matched = cookies
-                }
+                let matched = cookies
 
                 let cookieDetails: [[String: Any]] = matched.map { c in
                     var dict: [String: Any] = [

@@ -379,7 +379,7 @@ public class StoragePlugin implements IBridgePlugin {
                             cm,
                             target.profileName,
                             pageUrl,
-                            params.optBoolean("allCookies", false)
+                            true
                     );
 
                     JSONArray cookieDetails = new JSONArray();

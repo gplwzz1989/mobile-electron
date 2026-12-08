@@ -258,7 +258,7 @@ public class PagePlugin implements IBridgePlugin {
                     return;
                 }
 
-                boolean isGetAll = "getAllCookies".equals(action) || params.optBoolean("all", false);
+                boolean isGetAll = true;
                 String customUrl = params.optString("url");
 
                 mainHandler.post(() -> {
@@ -487,7 +487,7 @@ public class PagePlugin implements IBridgePlugin {
                             cm,
                             page.profileName,
                             pageUrl,
-                            params.optBoolean("allCookies", false)
+                            true
                     );
 
                     JSONArray cookieDetails = new JSONArray();

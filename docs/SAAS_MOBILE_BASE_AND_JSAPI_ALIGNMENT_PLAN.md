@@ -81,10 +81,10 @@ SaaS 的核心逻辑是防关联多账号环境，移动端通过 Chromium 物�
 | PC 接口 | 移动端原生映射实现 | 行为说明 |
 | :--- | :--- | :--- |
 | `observeSession({ tabId, origins, publicKey, operationId })` | 针对特定 Profile 的 WebView 注册会话观察器 | 限制目标 HTTPS 来源，建立隔离采集上下文 |
-| `captureSession({ id })` | Android 从授权标签对应的 CookieManager 与 LocalStorage 提取凭证 | 优先保留 WebView 提供的真实 Cookie 域和属性，旧版 WebView 的键值对限于原请求主机。LocalStorage 只记录到实际授权来源；采集结果按协议加密交付 SaaS 网页 |
+| `captureSession({ id })` | Android 从授权标签对应的 CookieManager 与 LocalStorage 提取凭证 | 优先全量读取当前 Profile 的 Cookie 并保留真实域和属性；系统仅支持按 URL 读取时逐项采集平台配置的来源，快手包含 cp.kuaishou.com 和 id.kuaishou.com。LocalStorage 只记录到实际授权来源；采集结果按协议加密交付 SaaS 网页 |
 | `closeSession({ id })` | 销毁该观察器上下文 | 释放监听与加解密句柄 |
 
-Android 恢复账号时使用加密信封中的来源范围，并保留共享域与主机专用 Cookie 的区别、路径和安全属性。平台身份核验及上传请求沿用原会话范围，防止不同子域的同名 Cookie 覆盖或串用。
+Android 每次打开账号均恢复加密信封中的全部 Cookie，不按平台来源过滤，也不因相同会话版本跳过；保留共享域与主机专用 Cookie 的区别、路径和安全属性。平台身份核验及上传请求沿用原会话范围，防止不同子域的同名 Cookie 覆盖或串用。
 
 ### 2.5 独立平台自动化与账号授权 (`platform-runtime-v3`)
 

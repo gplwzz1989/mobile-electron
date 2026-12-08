@@ -91,8 +91,11 @@ public class SessionPlugin: IBridgePlugin {
                 return
             }
 
-            let page = WebViewPool.shared.getPage(pageId: activeJob.tabId)
-            let store = page?.dataStore.httpCookieStore ?? WKWebsiteDataStore.default().httpCookieStore
+            guard let page = WebViewPool.shared.getPage(pageId: activeJob.tabId) else {
+                completion(404, nil, "授权页面已关闭，请重新发起授权。")
+                return
+            }
+            let store = page.dataStore.httpCookieStore
 
             store.getAllCookies { cookies in
                 var cookieList = [[String: Any]]()
