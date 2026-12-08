@@ -345,6 +345,11 @@ class MediaPublishHost {
       const assets = task.contentType === 'video'
         ? [task.content?.video, task.content?.covers?.primary, ...(task.content?.covers?.horizontal ? [task.content.covers.horizontal] : []), ...(task.content?.covers?.vertical ? [task.content.covers.vertical] : [])]
         : task.contentType === 'article' ? (task.content?.covers?.images || []) : task.content?.images;
+      if (task.contentType === 'video' && task.platformKey === 'wechat') {
+        const additionalVideos = task.platformOptions?.values?.additionalVideos;
+        if (additionalVideos !== undefined && !Array.isArray(additionalVideos)) return replyError('INVALID_ARGUMENT', '公众号其他视频素材格式无效。');
+        for (const item of Array.isArray(additionalVideos) ? additionalVideos : []) assets.push(item?.video, item?.cover);
+      }
       if (!Array.isArray(assets) || !assets.every(asset => this.validSource(asset?.source))) return replyError('ASSET_INVALID', '素材未获客户端授权，请重新选择。');
       if (task.contentType === 'article') {
         const additionalArticles = task.platformOptions?.values?.additionalArticles;
