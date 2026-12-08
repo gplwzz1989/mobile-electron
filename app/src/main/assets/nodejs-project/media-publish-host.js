@@ -346,7 +346,11 @@ class MediaPublishHost {
         ? [task.content?.video, task.content?.covers?.primary, ...(task.content?.covers?.horizontal ? [task.content.covers.horizontal] : []), ...(task.content?.covers?.vertical ? [task.content.covers.vertical] : [])]
         : task.contentType === 'article' ? (task.content?.covers?.images || []) : task.content?.images;
       if (!Array.isArray(assets) || !assets.every(asset => this.validSource(asset?.source))) return replyError('ASSET_INVALID', '素材未获客户端授权，请重新选择。');
-      if (task.contentType === 'article' && !this.localSources.validArticle(task.content?.content)) return replyError('ASSET_INVALID', '正文包含未授权的本地素材，请重新选择。');
+      if (task.contentType === 'article') {
+        const additionalArticles = task.platformOptions?.values?.additionalArticles;
+        const articleBodies = [task.content?.content, ...(Array.isArray(additionalArticles) ? additionalArticles.map(article => article?.content) : [])];
+        if (!articleBodies.every(content => this.localSources.validArticle(content))) return replyError('ASSET_INVALID', '正文包含未授权的本地素材，请重新选择。');
+      }
       const previous = this.owners.get(task.taskId) || additions.get(task.taskId);
       if (previous && (previous.dispatchId !== item.dispatchId || previous.origin !== this.home.origin)) return replyError('PERMISSION_DENIED', '发布任务已关联其他调用来源或执行批次。');
       if (!previous) additions.set(task.taskId, { taskId: task.taskId, dispatchId: item.dispatchId, origin: this.home.origin });
